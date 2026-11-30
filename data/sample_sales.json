@@ -1,0 +1,4 @@
+{"order_id":"o-1001","order_date":"2026-11-01","customer_id":"c-1","region":"east","quantity":2,"unit_price":25.00}
+{"order_id":"o-1002","order_date":"2026-11-01","customer_id":"c-2","region":"west","quantity":1,"unit_price":80.00}
+{"order_id":"o-1003","order_date":"2026-11-02","customer_id":"c-1","region":"east","quantity":3,"unit_price":10.00}
+{"order_id":"o-invalid","order_date":"invalid","customer_id":"c-3","region":"east","quantity":-1,"unit_price":10.00}

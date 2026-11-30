@@ -1,0 +1,13 @@
+relationship Sales_Calendar
+	fromColumn: Sales.'Order Date'
+	toColumn: Calendar.Date
+	crossFilteringBehavior: oneDirection
+	fromCardinality: many
+	toCardinality: one
+
+relationship Sales_Region
+	fromColumn: Sales.Region
+	toColumn: Region.Region
+	crossFilteringBehavior: oneDirection
+	fromCardinality: many
+	toCardinality: one

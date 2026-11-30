@@ -1,0 +1,11 @@
+/// Unique sales regions; use this dimension for all region filters and visual axes.
+table Region
+
+	column Region
+		dataType: string
+		sourceColumn: Sales[Region]
+		summarizeBy: none
+
+	partition Region = calculated
+		mode: import
+		source = DISTINCT(Sales[Region])

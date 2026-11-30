@@ -1,0 +1,173 @@
+/// Validated immutable orders from sales_silver; one row per order.
+table Sales
+
+	measure Revenue = SUM(Sales[Revenue Amount])
+		formatString: #,##0.00;(#,##0.00);0.00
+		displayFolder: Sales KPIs
+
+	measure Orders = COUNTROWS(Sales)
+		formatString: #,##0
+		displayFolder: Sales KPIs
+
+	measure Units = SUM(Sales[Quantity])
+		formatString: #,##0
+		displayFolder: Sales KPIs
+
+	measure Customers = DISTINCTCOUNT(Sales[Customer ID])
+		formatString: #,##0
+		displayFolder: Sales KPIs
+
+	measure 'Average Order Value' = DIVIDE([Revenue], [Orders])
+		formatString: #,##0.00;(#,##0.00);0.00
+		displayFolder: Sales KPIs
+
+	measure 'Units per Order' = DIVIDE([Units], [Orders])
+		formatString: 0.00
+		displayFolder: Sales KPIs
+
+	measure 'Revenue per Unit' = DIVIDE([Revenue], [Units])
+		formatString: #,##0.00;(#,##0.00);0.00
+		displayFolder: Sales KPIs
+
+	measure 'Revenue MTD' = TOTALMTD([Revenue], 'Calendar'[Date])
+		formatString: #,##0.00;(#,##0.00);0.00
+		displayFolder: Time Intelligence
+
+	measure 'Revenue YTD' = TOTALYTD([Revenue], 'Calendar'[Date])
+		formatString: #,##0.00;(#,##0.00);0.00
+		displayFolder: Time Intelligence
+
+	measure 'Revenue Previous Month' = CALCULATE([Revenue], DATEADD('Calendar'[Date], -1, MONTH))
+		formatString: #,##0.00;(#,##0.00);0.00
+		displayFolder: Time Intelligence
+
+	measure 'Revenue Previous Year' = CALCULATE([Revenue], SAMEPERIODLASTYEAR('Calendar'[Date]))
+		formatString: #,##0.00;(#,##0.00);0.00
+		displayFolder: Time Intelligence
+
+	measure 'Revenue MoM %' =
+			VAR CurrentRevenue = [Revenue]
+			VAR PreviousRevenue = [Revenue Previous Month]
+			RETURN
+				IF(
+					NOT ISBLANK(CurrentRevenue) && NOT ISBLANK(PreviousRevenue),
+					DIVIDE(CurrentRevenue - PreviousRevenue, PreviousRevenue)
+				)
+		formatString: 0.0%;(0.0%);0.0%
+		displayFolder: Time Intelligence
+
+	measure 'Revenue YoY %' =
+			VAR CurrentRevenue = [Revenue]
+			VAR PreviousRevenue = [Revenue Previous Year]
+			RETURN
+				IF(
+					NOT ISBLANK(CurrentRevenue) && NOT ISBLANK(PreviousRevenue),
+					DIVIDE(CurrentRevenue - PreviousRevenue, PreviousRevenue)
+				)
+		formatString: 0.0%;(0.0%);0.0%
+		displayFolder: Time Intelligence
+
+	measure 'Orders Previous Year' = CALCULATE([Orders], SAMEPERIODLASTYEAR('Calendar'[Date]))
+		formatString: #,##0
+		displayFolder: Time Intelligence
+
+	measure 'Orders YoY %' =
+			VAR CurrentOrders = [Orders]
+			VAR PreviousOrders = [Orders Previous Year]
+			RETURN
+				IF(
+					NOT ISBLANK(CurrentOrders) && NOT ISBLANK(PreviousOrders),
+					DIVIDE(CurrentOrders - PreviousOrders, PreviousOrders)
+				)
+		formatString: 0.0%;(0.0%);0.0%
+		displayFolder: Time Intelligence
+
+	measure 'Revenue Share of Selected Regions' =
+			DIVIDE(
+				[Revenue],
+				CALCULATE([Revenue], ALLSELECTED('Region'[Region]))
+			)
+		formatString: 0.0%
+		displayFolder: Regional Analysis
+
+	measure 'Region Revenue Rank' =
+			IF(
+				ISINSCOPE('Region'[Region]) && NOT ISBLANK([Revenue]),
+				RANKX(
+					FILTER(ALLSELECTED('Region'[Region]), NOT ISBLANK(CALCULATE([Revenue]))),
+					[Revenue], , DESC, DENSE
+				)
+			)
+		formatString: #,##0
+		displayFolder: Regional Analysis
+
+	measure 'Last Order Date' = MAX(Sales[Order Date])
+		formatString: yyyy-MM-dd
+		displayFolder: Data Coverage
+
+	measure 'First Order Date' = MIN(Sales[Order Date])
+		formatString: yyyy-MM-dd
+		displayFolder: Data Coverage
+
+	column 'Order ID'
+		dataType: string
+		isHidden
+		sourceColumn: order_id
+		summarizeBy: none
+
+	column 'Order Date'
+		dataType: dateTime
+		isHidden
+		formatString: yyyy-MM-dd
+		sourceColumn: order_date
+		summarizeBy: none
+
+	column 'Customer ID'
+		dataType: string
+		isHidden
+		sourceColumn: customer_id
+		summarizeBy: none
+
+	column Region
+		dataType: string
+		isHidden
+		sourceColumn: region
+		summarizeBy: none
+
+	column Quantity
+		dataType: int64
+		isHidden
+		sourceColumn: quantity
+		summarizeBy: none
+
+	column 'Unit Price'
+		dataType: decimal
+		isHidden
+		sourceColumn: unit_price
+		summarizeBy: none
+
+	column 'Revenue Amount'
+		dataType: decimal
+		isHidden
+		sourceColumn: revenue
+		summarizeBy: none
+
+	partition Sales = m
+		mode: import
+		source =
+				let
+					Source = Databricks.Catalogs(pServerHostname, pHttpPath, [Catalog=pCatalog, Database=pSchema]),
+					Catalog = Source{[Name=pCatalog, Kind="Database"]}[Data],
+					Schema = Catalog{[Name=pSchema, Kind="Schema"]}[Data],
+					Matches = Table.SelectRows(Schema, each [Name] = "sales_silver" and List.Contains({"Table", "View"}, [Kind])),
+					Silver = if Table.RowCount(Matches) = 1 then Matches{0}[Data] else error "Expected exactly one sales_silver table or view. Run the sales pipeline and check catalog/schema permissions.",
+					Selected = Table.SelectColumns(Silver, {"order_id", "order_date", "customer_id", "region", "quantity", "unit_price", "revenue"}),
+					Typed = Table.TransformColumnTypes(Selected, {
+						{"order_id", type text}, {"order_date", type date}, {"customer_id", type text},
+						{"region", type text}, {"quantity", Int64.Type},
+						{"unit_price", Currency.Type}, {"revenue", Currency.Type}
+					})
+				in
+					Typed
+
+	annotation PBI_ResultType = Table

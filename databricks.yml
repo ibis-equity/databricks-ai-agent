@@ -1,0 +1,56 @@
+bundle:
+  name: databricks-ai-agent
+
+variables:
+  catalog:
+    description: Existing Unity Catalog catalog
+    default: main
+  schema:
+    default: ai_agent
+  source_path:
+    description: Existing append-only JSON source in a Unity Catalog volume
+    default: /Volumes/main/ai_agent/landing/sales
+
+resources:
+  pipelines:
+    sales:
+      name: ${bundle.target}-agent-sales
+      catalog: ${var.catalog}
+      schema: ${var.schema}
+      serverless: true
+      continuous: false
+      libraries:
+        - file:
+            path: ./pipelines/sales.py
+      configuration:
+        sales.source_path: ${var.source_path}
+  jobs:
+    refresh_sales:
+      name: ${bundle.target}-agent-refresh-sales
+      max_concurrent_runs: 1
+      tasks:
+        - task_key: refresh
+          pipeline_task:
+            pipeline_id: ${resources.pipelines.sales.id}
+            full_refresh: false
+
+targets:
+  test:
+    mode: development
+    workspace:
+      root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
+    git:
+      branch: test
+  dev:
+    default: true
+    mode: development
+    workspace:
+      root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
+    git:
+      branch: dev
+  prod:
+    mode: production
+    workspace:
+      root_path: /Workspace/Shared/.bundle/${bundle.name}/${bundle.target}
+    git:
+      branch: main

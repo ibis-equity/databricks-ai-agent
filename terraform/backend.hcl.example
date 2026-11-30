@@ -1,0 +1,5 @@
+hostname     = "app.terraform.io"
+organization = "your-hcp-organization"
+workspaces {
+  name = "databricks-ai-agent-test"
+}

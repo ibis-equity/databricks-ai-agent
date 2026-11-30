@@ -1,0 +1,43 @@
+// Run in Power BI Desktop DAX query view after loading the four-line sample.
+// Run without report filters. Expected Revenue=160, Orders=3, Units=6,
+// Customers=2, AOV=53.33333333, UnitsPerOrder=2, RevenuePerUnit=26.66666667.
+EVALUATE
+ROW(
+    "Revenue", [Revenue],
+    "Orders", [Orders],
+    "Units", [Units],
+    "Customers", [Customers],
+    "AOV", [Average Order Value],
+    "UnitsPerOrder", [Units per Order],
+    "RevenuePerUnit", [Revenue per Unit]
+)
+
+// EAST: Revenue=80, Orders=2, Units=5, AOV=40, Share=0.5, Rank=1.
+// WEST: Revenue=80, Orders=1, Units=1, AOV=80, Share=0.5, Rank=1.
+EVALUATE
+SUMMARIZECOLUMNS(
+    'Region'[Region],
+    "Revenue", [Revenue],
+    "Orders", [Orders],
+    "Units", [Units],
+    "AOV", [Average Order Value],
+    "Share", [Revenue Share of Selected Regions],
+    "Rank", [Region Revenue Rank]
+)
+ORDER BY 'Region'[Region]
+
+// November 2, 2026: revenue=30, MTD=160, YTD=160.
+// Missing October/2025 baseline: PreviousMonth, PreviousYear, MoM, YoY are BLANK.
+EVALUATE
+CALCULATETABLE(
+    ROW(
+        "Revenue", [Revenue],
+        "MTD", [Revenue MTD],
+        "YTD", [Revenue YTD],
+        "PreviousMonth", [Revenue Previous Month],
+        "PreviousYear", [Revenue Previous Year],
+        "MoM", [Revenue MoM %],
+        "YoY", [Revenue YoY %]
+    ),
+    'Calendar'[Date] = DATE(2026, 11, 2)
+)

@@ -1,0 +1,23 @@
+command:
+  - uvicorn
+  - databricks_agent.api:app
+  - --host
+  - "0.0.0.0"
+  - --port
+  - "$DATABRICKS_APP_PORT"
+env:
+  - name: SQL_WAREHOUSE_ID
+    valueFrom: sql-warehouse
+  - name: MODEL_ENDPOINT
+    valueFrom: model
+  - name: API_KEY
+    valueFrom: agent-api-key
+  - name: CATALOG
+    value: main
+  - name: SCHEMA_NAME
+    value: ai_agent
+  - name: ALLOWED_TABLES
+    value: '["main.ai_agent.sales_gold","main.ai_agent.sales_silver"]'
+health_check:
+  path: /health
+  timeout_seconds: 60

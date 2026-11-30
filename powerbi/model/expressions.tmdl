@@ -1,0 +1,7 @@
+expression pServerHostname = "your-workspace.cloud.databricks.com" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+
+expression pHttpPath = "/sql/1.0/warehouses/your-warehouse-id" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+
+expression pCatalog = "main" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]
+
+expression pSchema = "ai_agent_test" meta [IsParameterQuery=true, Type="Text", IsParameterQueryRequired=true]

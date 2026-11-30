@@ -1,0 +1,9 @@
+.venv
+.idea
+.git
+.env
+.env.*
+tests
+__pycache__
+.databricks
+mlruns
