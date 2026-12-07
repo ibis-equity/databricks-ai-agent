@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A practical 30-minute client demo plan for the Databricks AI Agent project.">
+  <title>Client Demo Plan | Databricks AI Agent</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #172b4d;
+      --muted: #52657a;
+      --line: #d7e0e8;
+      --paper: #ffffff;
+      --canvas: #f3f6f9;
+      --blue: #1769aa;
+      --blue-pale: #eaf3fb;
+      --green: #176b4d;
+      --green-pale: #eaf5ef;
+      --amber: #805500;
+      --amber-pale: #fff5dc;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      background: var(--canvas);
+      color: var(--ink);
+      font: 16px/1.6 "Segoe UI", Arial, sans-serif;
+    }
+
+    main {
+      width: min(100% - 32px, 1000px);
+      margin: 32px auto;
+      padding: clamp(24px, 5vw, 56px);
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+      box-shadow: 0 12px 36px rgb(23 43 77 / 8%);
+    }
+
+    h1, h2, h3 {
+      line-height: 1.25;
+    }
+
+    h1 {
+      max-width: 760px;
+      margin: 0 0 12px;
+      font-size: clamp(2rem, 5vw, 3rem);
+      letter-spacing: -0.035em;
+    }
+
+    h2 {
+      margin: 42px 0 14px;
+      padding-bottom: 8px;
+      border-bottom: 1px solid var(--line);
+      font-size: 1.55rem;
+    }
+
+    h3 {
+      margin: 20px 0 8px;
+      font-size: 1.08rem;
+    }
+
+    p, li {
+      color: var(--muted);
+    }
+
+    a {
+      color: var(--blue);
+      text-underline-offset: 3px;
+    }
+
+    .eyebrow {
+      margin: 0 0 8px;
+      color: var(--blue);
+      font-size: 0.8rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+    }
+
+    .subtitle {
+      max-width: 760px;
+      margin: 0;
+      font-size: 1.1rem;
+    }
+
+    .meta {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 22px 0 30px;
+    }
+
+    .pill {
+      padding: 5px 11px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    .callout {
+      margin: 24px 0;
+      padding: 16px 18px;
+      border-left: 4px solid var(--blue);
+      border-radius: 6px;
+      background: var(--blue-pale);
+    }
+
+    .callout p {
+      margin: 0;
+    }
+
+    .warning {
+      border-left-color: var(--amber);
+      background: var(--amber-pale);
+    }
+
+    .success {
+      border-left-color: var(--green);
+      background: var(--green-pale);
+    }
+
+    table {
+      width: 100%;
+      margin: 16px 0 24px;
+      border-collapse: collapse;
+      font-size: 0.95rem;
+    }
+
+    th, td {
+      padding: 11px 12px;
+      border: 1px solid var(--line);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th {
+      background: #f5f8fb;
+      color: var(--ink);
+    }
+
+    td {
+      color: var(--muted);
+    }
+
+    code, pre {
+      font-family: Consolas, "Courier New", monospace;
+    }
+
+    code {
+      overflow-wrap: anywhere;
+      color: #0e4d7b;
+    }
+
+    pre {
+      overflow-x: auto;
+      margin: 14px 0 20px;
+      padding: 16px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #f7f9fb;
+      color: #20364e;
+      font-size: 0.9rem;
+      line-height: 1.5;
+    }
+
+    .checklist li {
+      padding-left: 4px;
+      margin: 7px 0;
+    }
+
+    .small {
+      font-size: 0.9rem;
+    }
+
+    footer {
+      margin-top: 40px;
+      padding-top: 16px;
+      border-top: 1px solid var(--line);
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+
+    @media (max-width: 680px) {
+      main {
+        width: 100%;
+        margin: 0;
+        border: 0;
+        border-radius: 0;
+      }
+
+      table {
+        display: block;
+        overflow-x: auto;
+        white-space: normal;
+      }
+    }
+
+    @media print {
+      body {
+        background: #fff;
+        font-size: 11pt;
+      }
+
+      main {
+        width: 100%;
+        margin: 0;
+        padding: 0;
+        border: 0;
+        border-radius: 0;
+        box-shadow: none;
+      }
+
+      h2, h3 {
+        break-after: avoid;
+      }
+
+      table, pre, .callout {
+        break-inside: avoid;
+      }
+
+      a {
+        color: inherit;
+        text-decoration: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">Client presentation runbook</p>
+      <h1>Databricks AI Agent Demo Plan</h1>
+      <p class="subtitle">
+        A practical walkthrough of governed conversational analytics, from validated
+        sales data to a natural-language answer grounded in approved tools.
+      </p>
+      <div class="meta" aria-label="Demo details">
+        <span class="pill">30 minutes</span>
+        <span class="pill">Mixed business and technical audience</span>
+        <span class="pill">Synthetic sales dataset</span>
+      </div>
+    </header>
+
+    <div class="callout">
+      <p><strong>Demo objective:</strong> show how users can explore approved sales information
+        in natural language without giving the model unrestricted SQL access or authority
+        to modify production pipelines.</p>
+    </div>
+
+    <h2>1. Preparation checklist</h2>
+    <ul class="checklist">
+      <li><strong>Confirm live readiness.</strong> Start the API and test <code>/health</code>,
+        authenticated <code>/ready</code>, <code>/tables</code>, a small preview of
+        <code>sales_gold</code>, and the exact chat prompt planned for the meeting.</li>
+      <li><strong>Verify access.</strong> Use a dedicated demo identity with only the required
+        model, warehouse, and Unity Catalog permissions. Confirm its model endpoint access
+        before the client joins.</li>
+      <li><strong>Protect credentials.</strong> Use rotated credentials, keep <code>.env</code>
+        and API keys off-screen, and do not include credentials in notes, screenshots, or
+        meeting chat.</li>
+      <li><strong>Confirm the sample data.</strong> Verify pipeline completion and the expected
+        sample counts: 499 valid orders and one invalid row in quarantine.</li>
+      <li><strong>Prepare evidence and fallback.</strong> Save a clearly labeled capture of a
+        successful API response and matching SQL results. If the live service fails, disclose
+        that and switch to the capture; do not describe recorded output as live.</li>
+      <li><strong>Set up the screens.</strong> Have the Databricks data/pipeline view, API
+        terminal, and PowerShell or API client ready. Keep logs free of credentials.</li>
+      <li><strong>Scope optional reporting.</strong> Show Power BI only if the report has been
+        built and validated beforehand. The repository includes a semantic model and build
+        guide, not a prebuilt or published <code>.pbix</code>.</li>
+    </ul>
+
+    <h2>2. Timed agenda and talk track</h2>
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Time</th>
+          <th scope="col">Segment</th>
+          <th scope="col">Show</th>
+          <th scope="col">Talk track</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>0–3 min</td>
+          <td>Business framing</td>
+          <td>State the problem and intended user outcome.</td>
+          <td>“The goal is to make approved sales information easier to explore while
+            keeping data access bounded by application controls and Databricks permissions.”</td>
+        </tr>
+        <tr>
+          <td>3–7 min</td>
+          <td>Data foundation</td>
+          <td>Show the Bronze → Silver → Gold flow and quarantine handling.</td>
+          <td>Explain that invalid records are excluded from trusted analytics and retained
+            for inspection rather than silently mixed into results. For this sample, show
+            499 valid orders and one quarantined row.</td>
+        </tr>
+        <tr>
+          <td>7–10 min</td>
+          <td>Governance boundary</td>
+          <td>Show configured table allowlists and the read-only MCP tool catalog.</td>
+          <td>Explain that the model selects from approved tools; it does not get arbitrary
+            SQL execution or a pipeline-start tool. The tools include table listing,
+            metadata, bounded preview, sales summary, and pipeline status.</td>
+        </tr>
+        <tr>
+          <td>10–18 min</td>
+          <td>Live chat</td>
+          <td>Ask the sample sales question, inspect the answer and compact tool-call trace,
+            then reconcile against the reference results below.</td>
+          <td>Point out that the model interprets the question, controlled code retrieves
+            the data, and the model explains the returned result. The trace shows tool
+            names and success status, not a full audit transcript.</td>
+        </tr>
+        <tr>
+          <td>18–22 min</td>
+          <td>Controls and integration</td>
+          <td>Show the authenticated FastAPI request and the relationship between the
+            API, agent, MCP, and Databricks.</td>
+          <td>Describe allowlists, parameterized values, bounded results, input limits,
+            and the caller-supplied nature of chat history. Do not claim that chat history
+            is stored by the application.</td>
+        </tr>
+        <tr>
+          <td>22–25 min</td>
+          <td>Optional reporting</td>
+          <td>If prepared, show the validated Power BI sales report.</td>
+          <td>Position reporting and chat as complementary: the report supports repeatable
+            metrics, while chat supports natural-language exploration.</td>
+        </tr>
+        <tr>
+          <td>25–30 min</td>
+          <td>Discussion and next step</td>
+          <td>Ask the client to identify a small pilot scope.</td>
+          <td>Agree on approved datasets, user groups, representative questions, a trusted
+            SQL/BI reference, and measures for accuracy, latency, cost, and user value.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>3. Live demo runbook</h2>
+    <p>In a second PowerShell window, use the local API and the application key already
+      configured for the demo. Populate <code>$headers</code> locally; never display or
+      paste the key.</p>
+    <pre><code>$base = "http://127.0.0.1:8000"
+
+Invoke-RestMethod "$base/health"
+Invoke-RestMethod "$base/ready" -Headers $headers
+Invoke-RestMethod "$base/tables" -Headers $headers
+
+$body = @{
+    message = "Show daily revenue by region from 2026-11-01 through 2026-11-02."
+} | ConvertTo-Json
+
+Invoke-RestMethod "$base/chat" `
+    -Method Post `
+    -Headers $headers `
+    -ContentType "application/json" `
+    -Body $body | ConvertTo-Json -Depth 10</code></pre>
+
+    <h3>Reference results for the fresh sample</h3>
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Date</th>
+          <th scope="col">Region</th>
+          <th scope="col">Orders</th>
+          <th scope="col">Revenue</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr><td>2026-11-01</td><td>EAST</td><td>125</td><td>11,200.00</td></tr>
+        <tr><td>2026-11-01</td><td>WEST</td><td>125</td><td>13,360.00</td></tr>
+        <tr><td>2026-11-02</td><td>EAST</td><td>125</td><td>14,185.00</td></tr>
+        <tr><td>2026-11-02</td><td>WEST</td><td>124</td><td>13,775.00</td></tr>
+      </tbody>
+    </table>
+    <div class="callout success">
+      <p><strong>Two-day total:</strong> 52,520.00 in revenue. The sample contains
+        499 orders; no currency is specified, so do not label these values with a
+        currency symbol. Reconcile financially consequential conclusions against SQL
+        or Power BI.</p>
+    </div>
+
+    <h2>4. Expected questions and accurate answers</h2>
+    <table>
+      <thead>
+        <tr>
+          <th scope="col">Client question</th>
+          <th scope="col">Suggested response</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td>Does the model have general SQL access?</td>
+          <td>No. It chooses from registered tools. The data operations use approved
+            tables, validated identifiers, bound values, and bounded output.</td>
+        </tr>
+        <tr>
+          <td>Can it change or start a production pipeline?</td>
+          <td>The conversational agent has no pipeline-start tool. The project has
+            a separate API operation for explicitly confirmed pipeline runs, which
+            is opt-in and should remain disabled in a normal read-only demo.</td>
+        </tr>
+        <tr>
+          <td>Are AI answers guaranteed to be correct?</td>
+          <td>No. Tool grounding reduces risk but does not guarantee interpretation or
+            aggregation accuracy. Reconcile important numbers against trusted SQL or BI.</td>
+        </tr>
+        <tr>
+          <td>Is this already a production deployment?</td>
+          <td>Describe it as an implemented pilot foundation. Target-workspace deployment,
+            permissions, network access, model compatibility, monitoring, and acceptance
+            must be validated for the client environment.</td>
+        </tr>
+        <tr>
+          <td>Does the application store conversation history?</td>
+          <td>No durable conversation database is used. Clients may send previous
+            user/assistant text in the optional history field.</td>
+        </tr>
+      </tbody>
+    </table>
+
+    <h2>5. Fallback and recovery</h2>
+    <ol>
+      <li>If health or readiness fails, stop and diagnose the service or workspace
+        connection before continuing with a live claim.</li>
+      <li>If chat fails, check the API and Uvicorn output without showing credentials.
+        Do not repeatedly retry a failing upstream call in front of the client.</li>
+      <li>State plainly that the live dependency is unavailable, then switch to the
+        prepared response and SQL reference, labeling them as recorded evidence.</li>
+      <li>Continue the discussion with the architecture, data-quality flow, and
+        governance controls; capture the issue as a follow-up validation item.</li>
+    </ol>
+
+    <h2>6. Close with a pilot proposal</h2>
+    <p>Ask the client to select a narrow pilot: one or two approved datasets, a small
+      user group, and a short list of representative questions. For each question,
+      define the expected answer using an authoritative SQL or BI result. Measure
+      answer accuracy, response latency, model and warehouse cost, user usefulness,
+      and the frequency of unsupported or unclear answers before expanding scope.</p>
+
+    <div class="callout warning">
+      <p><strong>Keep claims precise.</strong> The project is a governed pilot foundation,
+        not proof of production readiness. It does not claim measured productivity gains
+        or guaranteed answer correctness. Terraform, serving, and Power BI assets require
+        environment-specific deployment and validation.</p>
+    </div>
+
+    <h2>Project references</h2>
+    <ul>
+      <li><a href="README.md">README</a> — architecture, local setup, API, MCP tools, and data pipeline.</li>
+      <li><a href="RUN_INSTRUCTIONS.md">Run instructions</a> — prerequisites, configuration, deployment, and validation.</li>
+      <li><a href="EXECUTIVE_SUMMARY.md">Executive summary</a> — business framing, capabilities, boundaries, and AI implementation.</li>
+      <li><a href="powerbi/README.md">Power BI guide</a> — optional reporting model setup and visuals.</li>
+    </ul>
+
+    <footer>
+      Prepared as a reusable demo runbook. Confirm current environment configuration,
+      sample-data state, and client-specific permissions before each presentation.
+    </footer>
+  </main>
+</body>
+</html>

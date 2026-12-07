@@ -61,7 +61,7 @@ deterministic business metrics and reporting independently of the AI agent.
 ### What is not automatically created or provided
 
 The project does not provision cloud networks or Databricks workspaces/catalogs,
-create the foundation-model endpoint or SQL warehouse, issue credentials,
+create a Unity Gateway model service or SQL warehouse, issue credentials,
 create Power BI workspaces, build a binary `.pbix`, publish a report, or refresh
 Power BI automatically. Terraform does not deploy the FastAPI App or the
 MLflow agent endpoint. Those are separate deployment steps.
@@ -111,7 +111,7 @@ Immutable JSON batches  | Unity Catalog managed landing volume    |
                    ^
                    | tool instructions/results
                    v
-       Databricks foundation-model endpoint
+       Unity Gateway model service
                    ^
                    |
        FastAPI /chat OR MLflow ResponsesAgent
@@ -133,7 +133,7 @@ sales-summary tool queries gold for daily regional aggregates.
 5. The agent connects to the configured MCP server and initializes a session.
 6. MCP returns its tool definitions and JSON input schemas.
 7. The agent sends the system prompt, caller-supplied history, user question,
-   and available tools to the configured Databricks model endpoint.
+   and available tools to the configured Unity Gateway model service.
 8. The model either returns an answer or requests one or more tool calls.
 9. The agent validates call IDs, names, JSON arguments, and call budget.
 10. MCP executes the requested read-only handler.
@@ -152,7 +152,7 @@ Terraform authenticates to an existing workspace, provisions the schema and
 volume, applies grants, uploads pipeline code, and creates the pipeline and job.
 An operator uploads input and explicitly runs the job. Only pipeline execution
 creates the data tables/views. The application is configured with the resulting
-schema/table names and uses an existing SQL warehouse and model endpoint.
+schema/table names and uses an existing SQL warehouse and Unity Gateway model service.
 
 Power BI and optional Model Serving deployment happen after these data and MCP
 dependencies are ready.
@@ -272,9 +272,9 @@ there is not a full Python dependency lock file in this project.
 ### 4.2 Existing services
 
 You need a Unity Catalog-enabled Databricks workspace with an existing catalog,
-serverless Lakeflow pipeline support, a SQL warehouse, and a
-chat-completions-compatible Model Serving endpoint supporting function/tool calls.
-The model setting is an **endpoint name**, not a Unity Gateway model-service name.
+serverless Lakeflow pipeline support, a SQL warehouse, and a Unity Gateway
+model service supporting function/tool calls. The model setting is the
+fully qualified model-service name, such as `system.ai.gpt-oss-120b`.
 
 Infrastructure deployment also needs an HCP Terraform organization and one
 precreated workspace for each environment, configured for **Local execution**.
@@ -287,7 +287,7 @@ secret scope. Power BI publication needs licensed Power BI workspaces/capacity.
 | --- | --- |
 | Provisioning principal | Create schemas/files/pipelines/jobs, manage configured grants/ACLs, assign run-as identity |
 | Pipeline principal | Run pipeline/job, read input volume, create/update data tables |
-| Agent/API principal | Query permitted data and model endpoint, inspect allowed pipeline status |
+| Agent/API principal | Query permitted data and model service, inspect allowed pipeline status |
 | Upload principal | Write immutable JSON batches to the landing volume |
 | Reporting refresh principal | Query silver through a SQL warehouse and refresh Power BI |
 | Model Serving caller/runtime principal | Invoke served agent; runtime also calls foundation model and HTTPS MCP |
@@ -392,7 +392,7 @@ The `.env` file is resolved from the process working directory.
 | `DATABRICKS_HOST` | Required | HTTPS workspace origin; no API path, embedded credentials, query, or fragment |
 | `DATABRICKS_TOKEN` | Optional | Local PAT; omit/leave empty for SDK-supported OAuth/profile authentication |
 | `SQL_WAREHOUSE_ID` | Required, nonempty | Existing SQL warehouse ID |
-| `MODEL_ENDPOINT` | Required, nonempty | Existing tool-calling chat model endpoint |
+| `MODEL_ENDPOINT` | Required, nonempty | Fully qualified tool-calling Unity Gateway model-service name |
 | `CATALOG` | `main` | Catalog for the sales-summary gold table |
 | `SCHEMA_NAME` | `ai_agent` | Schema for the sales-summary gold table |
 | `ALLOWED_TABLES` | Required, nonempty JSON array | Fully qualified catalog.schema.table names |
@@ -712,12 +712,14 @@ SELECT COUNT(*) AS invalid_rows FROM main.ai_agent_test.sales_quarantine;
 
 | Date | Region | Orders | Revenue |
 | --- | --- | --- | --- |
-| 2026-11-01 | EAST | 1 | 50.00 |
-| 2026-11-01 | WEST | 1 | 80.00 |
-| 2026-11-02 | EAST | 1 | 30.00 |
+| 2026-11-01 | EAST | 125 | 11200.00 |
+| 2026-11-01 | WEST | 125 | 13360.00 |
+| 2026-11-02 | EAST | 125 | 14185.00 |
+| 2026-11-02 | WEST | 124 | 13775.00 |
 
-Expected totals: three silver orders, one quarantine row, revenue 160.00,
-six units, two distinct customers. Expectations assume only the provided sample
+The synthetic file has exactly 500 entries, including the original four examples.
+Expected totals: 499 silver orders, one quarantine row, revenue 52520.00,
+1492 units, 50 distinct customers. Expectations assume only the provided sample
 has been loaded. Additional batches legitimately change totals.
 
 ## 9. Running and using FastAPI
@@ -989,11 +991,13 @@ question from this tool inventory.
 for async HTTP. SDK authentication is obtained in a thread so it does not perform
 blocking work directly in the event loop. Redirect following is disabled.
 
-The chat endpoint is:
+The Unity Gateway chat-completions endpoint is:
 
 ```text
-POST /serving-endpoints/<MODEL_ENDPOINT>/invocations
+POST /ai-gateway/mlflow/v1/chat/completions
 ```
+
+The request body includes `MODEL_ENDPOINT` as the `model` value.
 
 The SQL endpoint is:
 
@@ -1023,12 +1027,13 @@ Create an App in the intended workspace and attach resources:
 | Resource binding name | Required access |
 | --- | --- |
 | `sql-warehouse` | CAN_USE on the chosen warehouse |
-| `model` | CAN_QUERY on the chosen foundation-model endpoint |
 | `agent-api-key` | READ on the secret holding the application key |
 
 Update `app.yaml` catalog, schema, and allowed tables to match the environment.
 The supplied file still contains `main.ai_agent` defaults.
 
+The App runtime principal needs `EXECUTE` on the configured model service,
+`USE CATALOG` on `system`, and `USE SCHEMA` on `system.ai`.
 The Apps build installs `requirements.txt`, which installs this project.
 The command starts Uvicorn on `DATABRICKS_APP_PORT`. Apps supplies its workspace
 host and OAuth identity environment. The default MCP loopback URL follows the
@@ -1064,17 +1069,17 @@ semaphore is per worker/replica, and there is no cross-replica rate limiter.
 
 ## 13. MLflow and Model Serving deployment
 
-### 13.1 Two different model endpoints
+### 13.1 The model service and agent endpoint are different
 
 Do not confuse:
 
-| Endpoint | Role |
+| Service | Role |
 | --- | --- |
-| Foundation-model endpoint | Existing chat LLM called by `DatabricksClient.chat` |
+| Unity Gateway model service | Existing chat model called by `DatabricksClient.chat` |
 | Lakehouse agent endpoint | Optional MLflow-wrapped orchestration deployed by `deploy_agent.py` |
 
-The deployed lakehouse agent still needs the foundation model and HTTPS MCP.
-Do not configure it to call itself as its foundation-model endpoint.
+The deployed lakehouse agent still needs the Unity Gateway model service and
+HTTPS MCP. Do not configure it to call itself as its model service.
 
 ### 13.2 Adapter behavior
 
@@ -1354,8 +1359,9 @@ date from actual semantic-model refresh time.
 ### 15.7 Verify and publish
 
 Execute `powerbi\validation.dax` in Desktop's DAX query view.
-Sample all-data results are Revenue 160, Orders 3, Units 6, Customers 2,
-AOV approximately 53.33. EAST/WEST each have Revenue 80 and share 50%.
+Sample all-data results are Revenue 52520, Orders 499, Units 1492, Customers 50,
+AOV approximately 105.25. EAST revenue is 25385 (48.33% share);
+WEST revenue is 27135 (51.67% share).
 
 DAX queries do not automatically inherit report-page slicers. Add explicit DAX
 filters when verifying filtered contexts.
@@ -1432,7 +1438,7 @@ table-level policy if that broader read scope is unacceptable.
 ### 17.2 Sensitive data and model context
 
 Preview returns actual columns/rows and can expose customer IDs. Tool results are
-sent to the configured model endpoint. Apply appropriate UC masking/row filtering
+sent to the configured model service. Apply appropriate UC masking/row filtering
 and model data-governance policies before allowing sensitive datasets.
 
 The application does not implement a durable prompt/answer store. However,

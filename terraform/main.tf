@@ -4,6 +4,7 @@ locals {
   principals     = toset([var.pipeline_principal_id, var.agent_principal_id])
 }
 
+
 resource "databricks_schema" "agent" {
   catalog_name  = var.catalog
   name          = var.schema_name
@@ -18,6 +19,8 @@ resource "databricks_schema" "agent" {
     }
   }
 }
+
+
 
 resource "databricks_volume" "landing" {
   catalog_name = var.catalog
@@ -41,7 +44,7 @@ resource "databricks_grant" "catalog_use" {
 resource "databricks_grant" "pipeline_schema" {
   schema     = databricks_schema.agent.id
   principal  = var.pipeline_principal_id
-  privileges = ["USE_SCHEMA", "CREATE_TABLE", "SELECT", "MODIFY", "REFRESH"]
+  privileges = ["USE_SCHEMA", "CREATE_TABLE", "CREATE_MATERIALIZED_VIEW", "SELECT", "MODIFY", "REFRESH"]
 }
 
 resource "databricks_grant" "pipeline_source" {

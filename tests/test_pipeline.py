@@ -60,14 +60,15 @@ def pipeline(spark, monkeypatch):
 def test_sample_quality_and_gold(pipeline):
     raw_silver = pipeline.sales_silver()
     valid = raw_silver.filter(pipeline.VALID_SALE)
-    assert valid.count() == 3
+    assert valid.count() == 499
     assert pipeline.sales_quarantine().count() == 1
     valid.createOrReplaceTempView("sales_silver")
     result = pipeline.sales_gold().orderBy("order_date", "region").collect()
     assert [(str(row.order_date), row.region, row.order_count, row.revenue) for row in result] == [
-        ("2026-11-01", "EAST", 1, Decimal("50.00")),
-        ("2026-11-01", "WEST", 1, Decimal("80.00")),
-        ("2026-11-02", "EAST", 1, Decimal("30.00")),
+        ("2026-11-01", "EAST", 125, Decimal("11200.00")),
+        ("2026-11-01", "WEST", 125, Decimal("13360.00")),
+        ("2026-11-02", "EAST", 125, Decimal("14185.00")),
+        ("2026-11-02", "WEST", 124, Decimal("13775.00")),
     ]
 
 
@@ -82,17 +83,17 @@ def test_reporting_input_grain_and_kpi_baselines(pipeline):
         F.sum("revenue").alias("revenue"),
         F.countDistinct("customer_id").alias("customers"),
     ).first()
-    assert result.orders == result.unique_orders == 3
-    assert result.units == 6
-    assert result.customers == 2
-    assert result.revenue == Decimal("160.00")
-    assert round(result.revenue / result.orders, 2) == Decimal("53.33")
+    assert result.orders == result.unique_orders == 499
+    assert result.units == 1492
+    assert result.customers == 50
+    assert result.revenue == Decimal("52520.00")
+    assert round(result.revenue / result.orders, 2) == Decimal("105.25")
 
 
 def test_exact_duplicates_collapse_and_conflicts_detected(pipeline, spark):
     original = spark.read.table("sales_bronze")
     original.unionByName(original).createOrReplaceTempView("sales_bronze")
-    assert pipeline.sales_silver().filter(pipeline.VALID_SALE).count() == 3
+    assert pipeline.sales_silver().filter(pipeline.VALID_SALE).count() == 499
     from pyspark.sql import functions as F
 
     conflicting = original.filter("order_id = 'o-1001'").withColumn("quantity", F.lit(10))

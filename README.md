@@ -1,9 +1,12 @@
 # Databricks AI Agent
 
-A runnable Python application with a Databricks Model Serving tool-calling agent,
+A runnable Python application with a Databricks Unity Gateway model-service agent,
 an MLflow `ResponsesAgent` deployment entry point, authenticated FastAPI,
 an actual MCP server/client, and Lakeflow bronze/silver/gold data pipelines.
 Workspace credentials and resources are not included; deployment is explicit.
+
+For sequential setup and run commands, see
+[RUN_INSTRUCTIONS.md](RUN_INSTRUCTIONS.md).
 
 For the business overview and a detailed explanation of the AI implementation,
 see [EXECUTIVE_SUMMARY.md](EXECUTIVE_SUMMARY.md).
@@ -12,10 +15,16 @@ For a complete explanation of every component, configuration reference,
 step-by-step setup/deployment, operations, and troubleshooting, see
 [PROJECT_GUIDE.md](PROJECT_GUIDE.md).
 
+For annotated, line-by-line explanations of the Python package modules, see
+[docs/modules/README.md](docs/modules/README.md).
+
+For ready-to-send chat examples and optional expected sample results, see
+[docs/endpoint-prompts.md](docs/endpoint-prompts.md).
+
 ## Architecture
 
 ```text
-Client -> FastAPI /chat -> Databricks foundation-model endpoint
+Client -> FastAPI /chat -> Unity Gateway model service
                             | tool calls
                             v
                        MCP client -> /mcp/ -> governed data tools
@@ -37,8 +46,9 @@ Pipeline writes are excluded from MCP and the agent.
 ## Local setup
 
 Requires Python 3.11+, a Unity Catalog-enabled workspace, a SQL warehouse, and
-a **chat-completions-compatible Model Serving endpoint that supports tool calling**.
-`MODEL_ENDPOINT` is an endpoint name, not a Unity Gateway model-service name.
+a **Unity Gateway model service that supports tool calling**. `MODEL_ENDPOINT`
+is the fully qualified model-service name, for example
+`system.ai.gpt-oss-120b`.
 
 ```powershell
 python -m venv .venv
@@ -132,13 +142,15 @@ same immutable `order_id` fail the update instead of arbitrarily selecting one
 or double-counting revenue. This sample is **append-only**, not a CDC pipeline.
 Changed orders require a deliberate CDC extension rather than overwriting source files.
 
-The sample produces three valid silver rows, one quarantined row, and gold:
+The 500-entry synthetic sample preserves the original examples and contains 499
+valid orders across 50 customers plus one invalid row for quarantine. It produces gold:
 
 | Date | Region | Orders | Revenue |
 | --- | --- | --- | --- |
-| 2026-11-01 | EAST | 1 | 50.00 |
-| 2026-11-01 | WEST | 1 | 80.00 |
-| 2026-11-02 | EAST | 1 | 30.00 |
+| 2026-11-01 | EAST | 125 | 11200.00 |
+| 2026-11-01 | WEST | 125 | 13360.00 |
+| 2026-11-02 | EAST | 125 | 14185.00 |
+| 2026-11-02 | WEST | 124 | 13775.00 |
 
 Read the deployed pipeline ID from `terraform -chdir=terraform output pipeline_id` and add it to the
 API allowlist if status monitoring or explicit runs are needed.
@@ -157,7 +169,9 @@ Power BI workspace is created automatically.
 ## Deploy FastAPI/MCP
 
 **Databricks Apps:** create an app and attach resources named `sql-warehouse`
-(CAN_USE), `model` (CAN_QUERY), and `agent-api-key` (secret READ).
+(CAN_USE) and `agent-api-key` (secret READ). The app runtime identity also needs
+`EXECUTE` on the configured model service, plus `USE CATALOG` on `system` and
+`USE SCHEMA` on `system.ai`.
 `requirements.txt` installs this project and `app.yaml` starts Uvicorn.
 Update catalog/schema/table values in `app.yaml` for your deployment.
 The Apps runtime provides `DATABRICKS_HOST` and OAuth credentials.
@@ -184,8 +198,10 @@ scale with replicas. MCP is stateless. No data or prompts are persisted locally.
 
 Deploy the HTTPS MCP server first. Install the optional serving dependencies and
 create Databricks secrets holding the application API key and the deployment
-principal's Databricks token. The token principal needs CAN_QUERY on the
-foundation-model endpoint and, for Databricks Apps MCP, CAN_USE on the app.
+principal's Databricks token. The runtime principal needs `EXECUTE` on the
+configured Unity Gateway model service and, for Databricks Apps MCP, `CAN_USE`
+on the app. It also needs `USE CATALOG` on `system` and `USE SCHEMA` on
+`system.ai`.
 The deployment principal also needs permission to register UC models, create or
 update serving endpoints, and read the referenced secrets.
 
@@ -196,7 +212,7 @@ update serving endpoints, and read the referenced secrets.
   --endpoint lakehouse-agent `
   --mcp-url https://your-app.databricksapps.com/mcp/ `
   --mcp-databricks-auth `
-  --model-endpoint your-tool-calling-endpoint `
+  --model-endpoint system.ai.gpt-oss-120b `
   --warehouse-id your-warehouse-id `
   --secret-scope agent-secrets
 ```
@@ -222,8 +238,9 @@ streaming, images, arbitrary external tool outputs, or server-side conversation 
 ## Permissions and operational boundaries
 
 Agent identity: `USE CATALOG`, `USE SCHEMA`, `SELECT` on allowlisted tables,
-CAN_USE on the SQL warehouse, CAN_QUERY on the foundation-model endpoint,
-and CAN_VIEW on any monitored pipelines. API mutations additionally require
+`CAN_USE` on the SQL warehouse, `EXECUTE` on the model service, `USE CATALOG`
+on `system`, `USE SCHEMA` on `system.ai`, and `CAN_VIEW` on any monitored
+pipelines. API mutations additionally require
 CAN_RUN on those pipelines. Pipeline identity requires volume READ,
 catalog/schema creation/write permissions and Lakeflow execution access.
 Use Unity Catalog row filters/column masks for sensitive data; the allowlist is
@@ -247,7 +264,7 @@ read-only tool boundary enforce the hard limits.
 workspace pipeline code, serverless pipeline, refresh job, and associated
 permissions. It uses an **existing** workspace/catalog and existing pipeline and
 agent service principals. It does not create cloud infrastructure, workspaces,
-SQL warehouses, foundation-model endpoints, Apps, secrets, or Model Serving
+SQL warehouses, Unity Gateway model services, Apps, secrets, or Model Serving
 agents. Their permissions remain external to this deployment.
 
 Provision three **HCP Terraform workspaces** with execution mode **Local**

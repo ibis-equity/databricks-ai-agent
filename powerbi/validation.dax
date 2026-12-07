@@ -1,6 +1,6 @@
-// Run in Power BI Desktop DAX query view after loading the four-line sample.
-// Run without report filters. Expected Revenue=160, Orders=3, Units=6,
-// Customers=2, AOV=53.33333333, UnitsPerOrder=2, RevenuePerUnit=26.66666667.
+// Run in Power BI Desktop DAX query view after loading the 500-entry sample.
+// Run without report filters. Expected Revenue=52520, Orders=499, Units=1492,
+// Customers=50, AOV=105.250501, UnitsPerOrder=2.989980, RevenuePerUnit=35.201072.
 EVALUATE
 ROW(
     "Revenue", [Revenue],
@@ -12,8 +12,8 @@ ROW(
     "RevenuePerUnit", [Revenue per Unit]
 )
 
-// EAST: Revenue=80, Orders=2, Units=5, AOV=40, Share=0.5, Rank=1.
-// WEST: Revenue=80, Orders=1, Units=1, AOV=80, Share=0.5, Rank=1.
+// EAST: Revenue=25385, Orders=250, Units=749, AOV=101.54, Share=0.483340, Rank=2.
+// WEST: Revenue=27135, Orders=249, Units=743, AOV=108.975904, Share=0.516660, Rank=1.
 EVALUATE
 SUMMARIZECOLUMNS(
     'Region'[Region],
@@ -26,7 +26,7 @@ SUMMARIZECOLUMNS(
 )
 ORDER BY 'Region'[Region]
 
-// November 2, 2026: revenue=30, MTD=160, YTD=160.
+// November 2, 2026: revenue=27960, MTD=52520, YTD=52520.
 // Missing October/2025 baseline: PreviousMonth, PreviousYear, MoM, YoY are BLANK.
 EVALUATE
 CALCULATETABLE(

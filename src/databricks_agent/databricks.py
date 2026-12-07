@@ -54,8 +54,9 @@ class DatabricksClient:
     ) -> dict[str, Any]:
         response = await self.request(
             "POST",
-            f"/serving-endpoints/{quote(self.settings.model_endpoint, safe='')}/invocations",
+            "/ai-gateway/mlflow/v1/chat/completions",
             body={
+                "model": self.settings.model_endpoint,
                 "messages": messages,
                 "tools": tools,
                 "tool_choice": "auto",

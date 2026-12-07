@@ -19,7 +19,11 @@ def main() -> None:
     parser.add_argument("--endpoint", required=True)
     parser.add_argument("--mcp-url", required=True, help="Externally reachable HTTPS MCP URL")
     parser.add_argument("--mcp-databricks-auth", action="store_true", help="Databricks Apps MCP")
-    parser.add_argument("--model-endpoint", required=True, help="Tool-calling foundation model")
+    parser.add_argument(
+        "--model-endpoint",
+        required=True,
+        help="Unity Gateway model-service name, e.g. system.ai.gpt-oss-120b",
+    )
     parser.add_argument("--warehouse-id", required=True)
     parser.add_argument("--catalog", default="main")
     parser.add_argument("--schema", default="ai_agent")

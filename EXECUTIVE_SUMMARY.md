@@ -216,32 +216,32 @@ external local MCP host. The built-in agent uses HTTP, not the stdio transport.
 All five tools are read-only. The separate API pipeline-run operation is not
 registered in MCP, so the model cannot select it.
 
-### 6. Foundation-model invocation
+### 6. Unity Gateway model-service invocation
 
 The client invokes:
 
 ```text
-POST /serving-endpoints/<MODEL_ENDPOINT>/invocations
+POST /ai-gateway/mlflow/v1/chat/completions
 ```
 
 Each model request includes:
 
 | Field | Setting |
 | --- | --- |
+| `model` | Fully qualified Unity Gateway model-service name, such as `system.ai.gpt-oss-120b` |
 | `messages` | System prompt, user/history text, tool-call/result conversation |
 | `tools` | Function definitions derived from MCP schemas |
 | `tool_choice` | `auto` |
 | `max_tokens` | 2048 |
 | `temperature` | 0.1 |
 
-The endpoint must return a chat-completions-style assistant message under
-`choices[0].message`. Merely having a model endpoint is insufficient if it does
-not support this response format and function calling.
+The model service must support tool/function calling and return a
+chat-completions-style assistant message under `choices[0].message`.
 
 The low temperature is intended to reduce variability; it does not make the
 model deterministic or mathematically reliable.
 
-`MODEL_ENDPOINT` identifies the existing foundation-model endpoint. It is not
+`MODEL_ENDPOINT` identifies the existing Unity Gateway model service. It is not
 the optional deployed lakehouse agent endpoint and must not point back to that
 agent, which would create recursive orchestration.
 
@@ -334,12 +334,13 @@ For the supplied sample, gold contains:
 
 | Date | Region | Orders | Revenue |
 | --- | --- | --- | --- |
-| 2026-11-01 | EAST | 1 | 50.00 |
-| 2026-11-01 | WEST | 1 | 80.00 |
-| 2026-11-02 | EAST | 1 | 30.00 |
+| 2026-11-01 | EAST | 125 | 11200.00 |
+| 2026-11-01 | WEST | 125 | 13360.00 |
+| 2026-11-02 | EAST | 125 | 14185.00 |
+| 2026-11-02 | WEST | 124 | 13775.00 |
 
-A correct interpretation is total revenue 160.00, EAST revenue 80.00,
-and WEST revenue 80.00 for the requested period.
+A correct interpretation is total revenue 52520.00, EAST revenue 25385.00,
+and WEST revenue 27135.00 for the requested period.
 
 The daily values are computed by Spark before retrieval. Summing them into a
 period total in the explanation is currently performed by the model; the agent
@@ -417,7 +418,7 @@ schema, including bronze/quarantine and future tables. The API's allowlist is
 narrower than that direct identity access. This distinction requires review for
 sensitive data.
 
-Tool results are sent to the model endpoint. Customer IDs and other preview
+Tool results are sent to the model service. Customer IDs and other preview
 columns may enter model context. Platform inference logs, MLflow tracing, query
 history, and other configured services may retain information even though the
 application has no conversation database.
@@ -472,7 +473,7 @@ the same chat request, invokes the agent, and returns a text output item with
 tool metadata in `custom_outputs`.
 
 The deployment script registers the model and creates or updates a Databricks
-agent endpoint. The runtime still calls the separate foundation-model endpoint
+agent endpoint. The runtime still calls the separate Unity Gateway model service
 and HTTPS MCP server.
 
 It supports text only. It does not implement streaming, images, persistent

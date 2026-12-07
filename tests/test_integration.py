@@ -21,11 +21,14 @@ def live_server(settings):
     base_url = f"http://127.0.0.1:{port}"
     settings.mcp_server_url = f"{base_url}/mcp/"
     requests = []
+    model_names = []
 
     def workspace_response(request):
         requests.append(request.url.path)
-        if request.url.path.endswith("/invocations"):
-            messages = json.loads(request.content)["messages"]
+        if request.url.path.endswith("/chat/completions"):
+            model_request = json.loads(request.content)
+            model_names.append(model_request["model"])
+            messages = model_request["messages"]
             if messages[-1]["role"] == "tool":
                 message = {"role": "assistant", "content": "Revenue is 50.00."}
             else:
@@ -64,7 +67,7 @@ def live_server(settings):
         while not server.started and thread.is_alive() and time.monotonic() < deadline:
             time.sleep(0.01)
         assert server.started, "API did not start"
-        yield base_url, requests
+        yield base_url, requests, model_names
     finally:
         server.should_exit = True
         thread.join(timeout=10)
@@ -73,7 +76,7 @@ def live_server(settings):
 
 
 async def test_real_http_mcp_and_agent(live_server, settings):
-    url, requests = live_server
+    url, requests, model_names = live_server
     headers = {"Authorization": f"Bearer {settings.api_key.get_secret_value()}"}
     async with httpx.AsyncClient(base_url=url, headers=headers, timeout=20) as client:
         assert (await client.get("/health")).status_code == 200
@@ -83,7 +86,8 @@ async def test_real_http_mcp_and_agent(live_server, settings):
             "answer": "Revenue is 50.00.",
             "tool_calls": [{"name": "preview_table", "succeeded": True}],
         }
-    assert requests.count("/serving-endpoints/test-model/invocations") == 2
+    assert requests.count("/ai-gateway/mlflow/v1/chat/completions") == 2
+    assert model_names == [settings.model_endpoint, settings.model_endpoint]
     assert "/api/2.0/sql/statements" in requests
     async with streamablehttp_client(f"{url}/mcp/", headers=headers) as (read, write, _):
         async with ClientSession(read, write) as session:

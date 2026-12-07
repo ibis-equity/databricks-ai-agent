@@ -9,7 +9,7 @@ env:
   - name: SQL_WAREHOUSE_ID
     valueFrom: sql-warehouse
   - name: MODEL_ENDPOINT
-    valueFrom: model
+    value: system.ai.gpt-oss-120b
   - name: API_KEY
     valueFrom: agent-api-key
   - name: CATALOG

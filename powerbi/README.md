@@ -156,13 +156,14 @@ sample. These queries do not inherit page slicers; add filters explicitly in DAX
 
 | Context | Revenue | Orders | Units | AOV |
 | --- | --- | --- | --- | --- |
-| All sample orders | 160.00 | 3 | 6 | 53.33 |
-| EAST | 80.00 | 2 | 5 | 40.00 |
-| WEST | 80.00 | 1 | 1 | 80.00 |
-| 2026-11-02 | 30.00 | 1 | 3 | 30.00 |
+| All sample orders | 52520.00 | 499 | 1492 | 105.25 |
+| EAST | 25385.00 | 250 | 749 | 101.54 |
+| WEST | 27135.00 | 249 | 743 | 108.98 |
+| 2026-11-02 | 27960.00 | 249 | 744 | 112.29 |
 
-Customers total is 2. EAST/WEST shares are both 50% and dense ranks both 1.
-On November 2, Revenue MTD/YTD are 160. With no October 2026 or 2025 orders,
+The synthetic file contains 500 entries: 499 valid orders and one invalid example.
+Customers total is 50. EAST share is 48.33% (rank 2); WEST share is 51.67% (rank 1).
+On November 2, Revenue MTD/YTD are 52520. With no October 2026 or 2025 orders,
 MoM/YoY baseline and growth values are blank. The invalid source row must not
 appear. Add historical validated batches to exercise nonblank comparisons.
 
