@@ -1,0 +1,21 @@
+.\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(32))"
+
+.\.venv\Scripts\python.exe -m uvicorn databricks_agent.api:app --host 127.0.0.1 --port 8000
+
+# Run from the project root.
+$base = 'http://127.0.0.1:8000'
+$body = @{ message = 'Show daily revenue by region from 2026-11-01 through 2026-11-02.' } | ConvertTo-Json
+
+$entry = Get-Content .env | Where-Object { $_ -match '^\s*API_KEY\s*=' } | Select-Object -First 1
+if (-not $entry) { throw 'API_KEY was not found in .env' }
+$apiKey = ($entry -replace '^\s*API_KEY\s*=\s*', '').Trim().Trim('"').Trim("'")
+$headers = @{ 'X-API-Key' = $apiKey }
+
+Invoke-RestMethod -Uri "$base/chat" -Method Post -Headers $headers `
+    -ContentType 'application/json' -Body $body -TimeoutSec 320
+
+
+
+$body = @{ message = 'List the tables you are allowed to access?' } | ConvertTo-Json
+$response = Invoke-RestMethod -Uri "$base/chat" -Method Post -Headers $headers -ContentType 'application/json' -Body $body -TimeoutSec 320
+$response.answer
