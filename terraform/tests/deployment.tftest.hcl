@@ -1,9 +1,10 @@
 mock_provider "databricks" {}
 
 variables {
-  catalog               = "main"
-  pipeline_principal_id = "11111111-1111-4111-8111-111111111111"
-  agent_principal_id    = "22222222-2222-4222-8222-222222222222"
+  catalog                  = "main"
+  provisioner_principal_id = "33333333-3333-4333-8333-333333333333"
+  pipeline_principal_id    = "11111111-1111-4111-8111-111111111111"
+  agent_principal_id       = "22222222-2222-4222-8222-222222222222"
 }
 
 run "test_environment" {
@@ -27,6 +28,33 @@ run "test_environment" {
   assert {
     condition     = databricks_grant.agent_schema.privileges == toset(["USE_SCHEMA", "SELECT"])
     error_message = "Agent grants must remain read-only."
+  }
+
+  assert {
+    condition = one([
+      for access in databricks_permissions.pipeline.access_control :
+      access.permission_level
+      if access.service_principal_name == var.provisioner_principal_id
+    ]) == "CAN_MANAGE"
+    error_message = "The provisioner must retain pipeline management permission."
+  }
+
+  assert {
+    condition = one([
+      for access in databricks_permissions.code.access_control :
+      access.permission_level
+      if access.service_principal_name == var.provisioner_principal_id
+    ]) == "CAN_MANAGE"
+    error_message = "The provisioner must retain workspace directory management permission."
+  }
+
+  assert {
+    condition = one([
+      for access in databricks_permissions.job.access_control :
+      access.permission_level
+      if access.service_principal_name == var.provisioner_principal_id
+    ]) == "CAN_MANAGE"
+    error_message = "The provisioner must retain job management permission."
   }
 }
 
@@ -82,6 +110,18 @@ run "reject_shared_identity" {
     environment        = "dev"
     schema_name        = "ai_agent_dev"
     agent_principal_id = "11111111-1111-4111-8111-111111111111"
+  }
+
+  expect_failures = [databricks_schema.agent]
+}
+
+run "reject_shared_provisioner_identity" {
+  command = plan
+
+  variables {
+    environment              = "dev"
+    schema_name              = "ai_agent_dev"
+    provisioner_principal_id = "11111111-1111-4111-8111-111111111111"
   }
 
   expect_failures = [databricks_schema.agent]

@@ -22,12 +22,16 @@ def clean_sales(frame):
     )
 
 
-VALID_SALE = (
-    "order_id IS NOT NULL AND order_id <> '' AND order_date IS NOT NULL "
-    "AND customer_id IS NOT NULL AND customer_id <> '' "
-    "AND region IS NOT NULL AND region <> '' "
-    "AND quantity > 0 AND unit_price >= 0 AND revenue IS NOT NULL"
-)
+SALE_EXPECTATIONS = {
+    "valid_order_id": "order_id IS NOT NULL AND order_id <> ''",
+    "valid_order_date": "order_date IS NOT NULL",
+    "valid_customer_id": "customer_id IS NOT NULL AND customer_id <> ''",
+    "valid_region": "region IS NOT NULL AND region <> ''",
+    "positive_quantity": "quantity IS NOT NULL AND quantity > 0",
+    "nonnegative_unit_price": "unit_price IS NOT NULL AND unit_price >= 0",
+    "valid_revenue": "revenue IS NOT NULL",
+}
+VALID_SALE = " AND ".join(SALE_EXPECTATIONS.values())
 
 
 @dp.table(name="sales_bronze", comment="Raw append-only sales with ingestion provenance")
@@ -53,7 +57,13 @@ def sales_quarantine():
 
 
 @dp.materialized_view(name="sales_silver", comment="Validated and deduplicated sales")
-@dp.expect_or_drop("valid_sale", VALID_SALE)
+@dp.expect_or_drop("valid_order_id", SALE_EXPECTATIONS["valid_order_id"])
+@dp.expect_or_drop("valid_order_date", SALE_EXPECTATIONS["valid_order_date"])
+@dp.expect_or_drop("valid_customer_id", SALE_EXPECTATIONS["valid_customer_id"])
+@dp.expect_or_drop("valid_region", SALE_EXPECTATIONS["valid_region"])
+@dp.expect_or_drop("positive_quantity", SALE_EXPECTATIONS["positive_quantity"])
+@dp.expect_or_drop("nonnegative_unit_price", SALE_EXPECTATIONS["nonnegative_unit_price"])
+@dp.expect_or_drop("valid_revenue", SALE_EXPECTATIONS["valid_revenue"])
 @dp.expect_or_fail("unique_order", "_order_versions = 1")
 def sales_silver():
     cleaned = clean_sales(spark.read.table("sales_bronze"))  # noqa: F821

@@ -70,10 +70,8 @@ There is no web chat frontend, vector search/RAG index, durable conversation
 store, streaming chat response, CDC ingestion, per-user API authorization, or
 Power BI row-level security in the current implementation.
 
-**Important repository limitation:** `.github` is inside this project at your
-requested location, while the current Git repository root is two levels above
-the project. GitHub cannot discover workflows at this nested location.
-Section 14 explains the required activation choices without moving anything.
+The Git repository root is this project directory; the workflow is in its
+discoverable `.github\workflows` directory and uses root-relative paths.
 
 ## 2. Architecture and execution flows
 
@@ -292,13 +290,16 @@ secret scope. Power BI publication needs licensed Power BI workspaces/capacity.
 | Reporting refresh principal | Query silver through a SQL warehouse and refresh Power BI |
 | Model Serving caller/runtime principal | Invoke served agent; runtime also calls foundation model and HTTPS MCP |
 
-Terraform requires different pipeline and agent application IDs. These must be
-service principal **application UUIDs**, not display names, client secrets, or
-workspace numeric SCIM IDs.
+Terraform requires different provisioning, pipeline, and agent application IDs.
+These must be service principal **application UUIDs**, not display names, client
+secrets, or workspace numeric SCIM IDs. Set `provisioner_principal_id` to the
+same application ID used by `DATABRICKS_CLIENT_ID`.
 
-The provisioning identity must be allowed to assign the pipeline identity as
-`run_as`, including the applicable `servicePrincipal/user` role. Terraform does
-not provision the identities or that delegation.
+The provisioning identity needs `MANAGE` on the catalog and schema, and must be
+allowed to assign the pipeline identity as `run_as`, including the applicable
+`servicePrincipal/user` role. Terraform retains `CAN_MANAGE` for it on the
+workspace directory, pipeline, and job. Terraform does not provision the
+identities or the external catalog/schema permissions and delegation.
 
 Do not use provisioning credentials in the API merely because they work.
 Application allowlists cannot compensate for excessive underlying privileges.
@@ -486,17 +487,17 @@ The granular grant resource is authoritative for one principal/securable pair.
 | --- | --- |
 | `databricks_schema.agent` | Dedicated environment schema |
 | `databricks_volume.landing` | Managed `landing` volume in that schema |
-| `databricks_grant.catalog_use` | USE_CATALOG for pipeline and agent |
+| `databricks_grant.catalog_use` | USE_CATALOG for provisioner, pipeline, and agent |
 | `databricks_grant.pipeline_schema` | USE_SCHEMA, CREATE_TABLE, SELECT, MODIFY, REFRESH |
 | `databricks_grant.pipeline_source` | Pipeline READ_VOLUME |
 | `databricks_grant.agent_schema` | Agent USE_SCHEMA and inherited SELECT |
 | `databricks_directory.code` | `/Shared/terraform/databricks-ai-agent/<environment>` |
 | `databricks_workspace_file.sales` | Uploaded `sales.py`; pipeline uses its Workspace filesystem path |
-| `databricks_permissions.code` | Pipeline identity CAN_READ on its code directory |
+| `databricks_permissions.code` | Provisioner CAN_MANAGE; pipeline identity CAN_READ |
 | `databricks_pipeline.sales` | Serverless, triggered, current-channel Lakeflow pipeline |
-| `databricks_permissions.pipeline` | Pipeline identity CAN_RUN; agent CAN_VIEW |
+| `databricks_permissions.pipeline` | Provisioner CAN_MANAGE; pipeline CAN_RUN; agent CAN_VIEW |
 | `databricks_job.refresh_sales` | One-task job triggering the pipeline; max concurrency one |
-| `databricks_permissions.job` | Pipeline identity CAN_MANAGE_RUN on the job |
+| `databricks_permissions.job` | Provisioner CAN_MANAGE; pipeline CAN_MANAGE_RUN |
 
 The pipeline depends on grants and code access. The job depends on pipeline
 permissions. The source path is derived from the managed volume; it is not an
@@ -516,6 +517,7 @@ $env:DATABRICKS_CLIENT_SECRET = "<provisioning-oauth-secret>"
 $env:TF_VAR_catalog = "main"
 $env:TF_VAR_pipeline_principal_id = "<pipeline-application-uuid>"
 $env:TF_VAR_agent_principal_id = "<agent-application-uuid>"
+$env:TF_VAR_provisioner_principal_id = $env:DATABRICKS_CLIENT_ID
 
 .\scripts\terraform_deploy.ps1 `
   -Environment test `
@@ -1161,25 +1163,11 @@ configuration completes; readiness alone is not an agent correctness check.
 
 ## 14. GitHub Actions and environment promotion
 
-### 14.1 Workflow location must be resolved
+### 14.1 Workflow location and paths
 
-The file exists at project-local `.github\workflows\databricks-deploy.yml`.
-GitHub only loads workflows from `.github\workflows` at the repository root.
-
-To activate in the current enclosing repository, place the workflow at that
-root while retaining the existing project-relative working/cache/artifact paths.
-Alternatively, make the project a standalone repository and update workflow
-configuration for that layout:
-
-| Setting | Current enclosing-repository assumption | Standalone-project assumption |
-| --- | --- | --- |
-| Default working directory | `PythonProject\databrick_ai_agent` | `.` |
-| Path filters | Project prefix plus workflow path | Relevant project files and `.github/workflows/...` |
-| Python cache dependency path | Prefixed `pyproject.toml` | `pyproject.toml` |
-| Test artifact path | Prefixed `test-results.xml` | `test-results.xml` |
-
-This guide does not perform either repository restructuring operation.
-The current workflow is a stored definition, not an active hosted deployment.
+The workflow is at the repository root in
+`.github\workflows\databricks-deploy.yml`. It runs commands from the repository
+root and uses root-relative cache and artifact paths.
 
 ### 14.2 Checks job
 
@@ -1227,6 +1215,8 @@ Create environments named `test`, `dev`, and `production`:
 | Secret | `DATABRICKS_CLIENT_SECRET` |
 | Secret | `HCP_TERRAFORM_TOKEN` |
 
+The workflow uses `DATABRICKS_CLIENT_ID` as
+`TF_VAR_provisioner_principal_id`; no additional GitHub setting is required.
 Use branch restrictions per environment. Configure production required reviewers,
 prevent self-approval where supported, and protect `main` with reviewed PRs/checks.
 The YAML references an environment but cannot itself configure its reviewer policy.
@@ -1534,7 +1524,7 @@ to bypass an unexplained plan. Investigate ownership/backend mismatch first.
 | Terraform apply says object already exists | Import/migrate matching resources or choose isolated new names |
 | Terraform deletion/replacement blocked | Investigate why replacement is proposed; do not blindly disable guards |
 | Wrong Terraform output environment | Last initialized backend differs; reinitialize intentionally |
-| CI never appears | Workflow is nested below repository root; resolve section 14 layout |
+| CI never appears | Check branch/path filters and whether the workflow is at `.github\workflows` in the repository root |
 | CI missing environment setting | Configure mapped GitHub environment variables/secrets |
 | Production applies without human review | Required reviewers are not configured in GitHub environment settings |
 | Spark tests skipped | Install pipeline-test extra; verify Java availability |
@@ -1598,7 +1588,7 @@ been completed.
 
 ### CI/CD and operations
 
-- Workflow located at a discoverable repository root, with correct project paths.
+- Workflow located at the repository root with correct root-relative paths.
 - Environment credentials/branch restrictions/production reviewers configured.
 - PR checks pass without deployment credentials.
 - Push deploys correct Terraform environment, not another workspace.

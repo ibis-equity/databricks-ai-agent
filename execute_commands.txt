@@ -16,6 +16,12 @@ Invoke-RestMethod -Uri "$base/chat" -Method Post -Headers $headers `
 
 
 
-$body = @{ message = 'List the tables you are allowed to access?' } | ConvertTo-Json
+$body = @{ message = 'Show me five sample rows from the configured sales gold table' } | ConvertTo-Json
 $response = Invoke-RestMethod -Uri "$base/chat" -Method Post -Headers $headers -ContentType 'application/json' -Body $body -TimeoutSec 320
 $response.answer
+
+
+databricks fs cp .\data\batch-002.json dbfs:/Volumes/db_ai_agent/ai_agent_test/landing/sales/batch-002.json
+$jobId = terraform -chdir=terraform output -raw refresh_job_id
+databricks jobs run-now $jobId
+databricks jobs list-runs --job-id $jobId --limit 1

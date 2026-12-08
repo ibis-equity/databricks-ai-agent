@@ -1,7 +1,11 @@
 locals {
   workspace_root = "/Shared/terraform/databricks-ai-agent/${var.environment}"
   source_path    = "${databricks_volume.landing.volume_path}/sales"
-  principals     = toset([var.pipeline_principal_id, var.agent_principal_id])
+  principals = toset([
+    var.provisioner_principal_id,
+    var.pipeline_principal_id,
+    var.agent_principal_id,
+  ])
 }
 
 
@@ -14,8 +18,12 @@ resource "databricks_schema" "agent" {
   lifecycle {
     prevent_destroy = true
     precondition {
-      condition     = var.pipeline_principal_id != var.agent_principal_id
-      error_message = "Pipeline and read-only agent must use different service principals."
+      condition = length(toset([
+        var.provisioner_principal_id,
+        var.pipeline_principal_id,
+        var.agent_principal_id,
+      ])) == 3
+      error_message = "Provisioner, pipeline, and read-only agent must use different service principals."
     }
   }
 }
@@ -67,6 +75,11 @@ resource "databricks_permissions" "code" {
   directory_path = databricks_directory.code.path
 
   access_control {
+    service_principal_name = var.provisioner_principal_id
+    permission_level       = "CAN_MANAGE"
+  }
+
+  access_control {
     service_principal_name = var.pipeline_principal_id
     permission_level       = "CAN_READ"
   }
@@ -116,6 +129,11 @@ resource "databricks_permissions" "pipeline" {
   pipeline_id = databricks_pipeline.sales.id
 
   access_control {
+    service_principal_name = var.provisioner_principal_id
+    permission_level       = "CAN_MANAGE"
+  }
+
+  access_control {
     service_principal_name = var.pipeline_principal_id
     permission_level       = "CAN_RUN"
   }
@@ -148,6 +166,11 @@ resource "databricks_job" "refresh_sales" {
 
 resource "databricks_permissions" "job" {
   job_id = databricks_job.refresh_sales.id
+
+  access_control {
+    service_principal_name = var.provisioner_principal_id
+    permission_level       = "CAN_MANAGE"
+  }
 
   access_control {
     service_principal_name = var.pipeline_principal_id

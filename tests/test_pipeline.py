@@ -90,6 +90,19 @@ def test_reporting_input_grain_and_kpi_baselines(pipeline):
     assert round(result.revenue / result.orders, 2) == Decimal("105.25")
 
 
+def test_batch_002_meets_expectations_and_has_unique_orders(pipeline, spark):
+    root = Path(__file__).resolve().parents[1]
+    spark.read.schema(pipeline.SOURCE_SCHEMA).json(
+        str(root / "data" / "batch-002.json")
+    ).createOrReplaceTempView("sales_bronze")
+
+    silver = pipeline.sales_silver()
+    assert silver.count() == 100
+    assert silver.filter(pipeline.VALID_SALE).count() == 100
+    assert silver.select("order_id").distinct().count() == 100
+    assert pipeline.sales_quarantine().count() == 0
+
+
 def test_exact_duplicates_collapse_and_conflicts_detected(pipeline, spark):
     original = spark.read.table("sales_bronze")
     original.unionByName(original).createOrReplaceTempView("sales_bronze")

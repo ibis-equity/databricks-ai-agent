@@ -47,3 +47,13 @@ variable "agent_principal_id" {
     error_message = "agent_principal_id must be a service principal application UUID."
   }
 }
+
+variable "provisioner_principal_id" {
+  type        = string
+  description = "Application ID of the service principal used to provision Terraform resources."
+
+  validation {
+    condition     = can(regex("^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$", var.provisioner_principal_id))
+    error_message = "provisioner_principal_id must be a service principal application UUID."
+  }
+}

@@ -1,0 +1,149 @@
+ name: Databricks checks and deployment
+
+on:
+  push:
+    branches: [test, dev, main]
+    paths:
+      - '**'
+      - '.github/workflows/databricks-deploy.yml'
+  pull_request:
+    branches: [test, dev, main]
+    paths:
+      - '**'
+      - '.github/workflows/databricks-deploy.yml'
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  checks:
+    name: Lint and tests
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      MLFLOW_DISABLE_AGENT_HINT: "1"
+      MLFLOW_TRACKING_URI: sqlite:///ci-mlflow.db
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.15.6"
+          terraform_wrapper: false
+      - name: Check Terraform formatting
+        run: terraform -chdir=terraform fmt -check -recursive
+      - name: Initialize Terraform without remote state
+        run: terraform -chdir=terraform init -backend=false -input=false -lockfile=readonly
+      - name: Validate Terraform
+        run: terraform -chdir=terraform validate
+      - name: Test Terraform with mocked workspace services
+        run: terraform -chdir=terraform test
+      - name: Test Terraform deployment safeguards
+        run: .\tests\test_terraform_deploy.ps1
+      - name: Install project and test dependencies
+        run: python -m pip install -e ".[dev,serving,pipeline-test]"
+      - name: Check dependencies
+        run: python -m pip check
+      - name: Check lint
+        run: python -m ruff check .
+      - name: Check formatting
+        run: python -m ruff format --check .
+      - name: Check generated Power BI model
+        run: python .\scripts\build_powerbi_model.py --check
+      - name: Run unit, MCP, serving and Spark tests
+        run: python -m pytest -q --junitxml=test-results.xml
+      - name: Publish test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: databricks-test-results
+          path: test-results.xml
+          if-no-files-found: ignore
+          retention-days: 14
+
+  select-environment:
+    name: Select push environment
+    if: github.event_name == 'push'
+    runs-on: windows-latest
+    timeout-minutes: 5
+    outputs:
+      environment: ${{ steps.select.outputs.environment }}
+    steps:
+      - name: Map branch to environment
+        id: select
+        shell: pwsh
+        working-directory: ${{ github.workspace }}
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          switch ($env:BRANCH) {
+            'test' { $environment = 'test' }
+            'dev'  { $environment = 'dev' }
+            'main' { $environment = 'production' }
+            default { throw "Unsupported deployment branch" }
+          }
+          "environment=$environment" >> $env:GITHUB_OUTPUT
+
+  deploy:
+    name: Deploy ${{ needs.select-environment.outputs.environment }}
+    if: github.event_name == 'push'
+    needs: [checks, select-environment]
+    runs-on: windows-latest
+    timeout-minutes: 30
+    environment:
+      name: ${{ needs.select-environment.outputs.environment }}
+    concurrency:
+      group: databricks-agent-${{ needs.select-environment.outputs.environment }}
+      cancel-in-progress: false
+    env:
+      DATABRICKS_AUTH_TYPE: oauth-m2m
+      DATABRICKS_HOST: ${{ vars.DATABRICKS_HOST }}
+      DATABRICKS_CLIENT_ID: ${{ secrets.DATABRICKS_CLIENT_ID }}
+      DATABRICKS_CLIENT_SECRET: ${{ secrets.DATABRICKS_CLIENT_SECRET }}
+      TF_VAR_catalog: ${{ vars.DATABRICKS_CATALOG }}
+      TF_VAR_pipeline_principal_id: ${{ vars.DATABRICKS_PIPELINE_PRINCIPAL_ID }}
+      TF_VAR_agent_principal_id: ${{ vars.DATABRICKS_AGENT_PRINCIPAL_ID }}
+      TF_VAR_provisioner_principal_id: ${{ secrets.DATABRICKS_CLIENT_ID }}
+      TF_TOKEN_app_terraform_io: ${{ secrets.HCP_TERRAFORM_TOKEN }}
+      HCP_ORGANIZATION: ${{ vars.HCP_TERRAFORM_ORGANIZATION }}
+      HCP_WORKSPACE_PREFIX: ${{ vars.HCP_TERRAFORM_WORKSPACE_PREFIX }}
+      DEPLOY_ENVIRONMENT: ${{ needs.select-environment.outputs.environment }}
+      TF_IN_AUTOMATION: "true"
+      TF_INPUT: "false"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require environment configuration
+        run: |
+          $required = @(
+            'DATABRICKS_HOST', 'DATABRICKS_CLIENT_ID', 'DATABRICKS_CLIENT_SECRET',
+            'TF_VAR_catalog', 'TF_VAR_pipeline_principal_id', 'TF_VAR_agent_principal_id',
+            'TF_VAR_provisioner_principal_id',
+            'TF_TOKEN_app_terraform_io', 'HCP_ORGANIZATION', 'HCP_WORKSPACE_PREFIX'
+          )
+          foreach ($name in $required) {
+            if ([string]::IsNullOrWhiteSpace([Environment]::GetEnvironmentVariable($name))) {
+              throw "Missing GitHub environment setting: $name"
+            }
+          }
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.15.6"
+          terraform_wrapper: false
+      - name: Plan and apply Terraform
+        run: >-
+          .\scripts\terraform_deploy.ps1
+          -Environment $env:DEPLOY_ENVIRONMENT
+          -Organization $env:HCP_ORGANIZATION
+          -WorkspacePrefix $env:HCP_WORKSPACE_PREFIX

@@ -135,11 +135,12 @@ principal needs WRITE_VOLUME. Terraform grants the pipeline identity READ_VOLUME
 only; uploading input data is a separate operation.
 
 `sales_bronze` incrementally ingests JSON using Auto Loader and retains file/time
-provenance. Invalid dates, missing IDs/regions, nonpositive quantities, and
-negative prices are excluded from silver and retained in `sales_quarantine`.
-Exact duplicate cleaned rows collapse in silver. Conflicting versions of the
-same immutable `order_id` fail the update instead of arbitrarily selecting one
-or double-counting revenue. This sample is **append-only**, not a CDC pipeline.
+provenance. Silver reports individual expectations for order IDs/dates,
+customer IDs, regions, positive quantities, nonnegative prices, and valid
+revenue; invalid rows are retained in `sales_quarantine`. Exact duplicate
+cleaned rows collapse in silver. Conflicting versions of the same immutable
+`order_id` fail the update instead of arbitrarily selecting one or
+double-counting revenue. This sample is **append-only**, not a CDC pipeline.
 Changed orders require a deliberate CDC extension rather than overwriting source files.
 
 The 500-entry synthetic sample preserves the original examples and contains 499
@@ -154,7 +155,8 @@ valid orders across 50 customers plus one invalid row for quarantine. It produce
 
 Read the deployed pipeline ID from `terraform -chdir=terraform output pipeline_id` and add it to the
 API allowlist if status monitoring or explicit runs are needed.
-Use a separate provisioning/pipeline principal from the read-only agent principal.
+Use three distinct principals for Terraform provisioning, pipeline execution,
+and the read-only agent.
 
 ## Power BI sales reporting
 
@@ -275,14 +277,16 @@ Do not attach VCS-driven runs to them. Default schema names are
 `ai_agent_test`, `ai_agent_dev`, and `ai_agent_production`; adjust the corresponding
 `terraform\environments\*.tfvars` before the first apply.
 
-The deployment OAuth principal requires CREATE_SCHEMA on the existing catalog,
-permission to grant USE_CATALOG to the configured principals, workspace file/
-pipeline/job creation privileges, and the `servicePrincipal/user` role on the
-pipeline identity to set `run_as`. The pipeline identity must be active in the
-workspace and able to use serverless pipelines. Pipeline and agent identities
-must differ. Use different application IDs per environment when sharing a catalog:
-catalog grants for a principal must not be managed by multiple state files.
-Do not run the pipeline as the provisioning identity.
+The deployment OAuth principal requires CREATE_SCHEMA and MANAGE on the existing
+catalog, MANAGE on the managed schema, permission to grant USE_CATALOG to the
+configured principals, workspace file/pipeline/job creation privileges, and the
+`servicePrincipal/user` role on the pipeline identity to set `run_as`. Terraform
+also retains CAN_MANAGE for this principal on the managed workspace directory,
+pipeline, and job. The pipeline identity must be active in the workspace and
+able to use serverless pipelines. Provisioner, pipeline, and agent identities
+must differ. Use different application IDs per environment when sharing a
+catalog: catalog grants for a principal must not be managed by multiple state
+files. Do not run the pipeline as the provisioning identity.
 
 Local deployment (Terraform 1.9+; CI uses 1.15.6):
 
@@ -295,6 +299,7 @@ $env:DATABRICKS_CLIENT_SECRET = "<OAuth secret>"
 $env:TF_VAR_catalog = "main"
 $env:TF_VAR_pipeline_principal_id = "<pipeline application ID>"
 $env:TF_VAR_agent_principal_id = "<agent application ID>"
+$env:TF_VAR_provisioner_principal_id = $env:DATABRICKS_CLIENT_ID
 .\scripts\terraform_deploy.ps1 -Environment test -Organization your-org `
   -WorkspacePrefix databricks-ai-agent -PlanOnly
 # Review the printed plan, then rerun without -PlanOnly to plan and apply.
@@ -339,13 +344,8 @@ only when the pipeline runs, not by `terraform apply`.
 
 ### GitHub Actions
 
-The workflow is stored inside this project at
-`.github\workflows\databricks-deploy.yml`. The current Git repository root is
-two levels above the project, so **GitHub will not discover this workflow in
-its current location**. To activate it in the current repository, place it at
-the repository root. If this project becomes its own repository instead, update
-the workflow's path filters, working directories, cache path, and artifact path
-to be relative to the new repository root.
+The workflow is stored at the Git repository root in
+`.github\workflows\databricks-deploy.yml` and uses repository-root-relative paths.
 
 | Push branch | GitHub environment | Terraform variable file |
 | --- | --- | --- |
@@ -376,6 +376,8 @@ Create GitHub environments named `test`, `dev`, and `production` under repositor
 | Secret | `DATABRICKS_CLIENT_SECRET` | Deployment service principal OAuth secret |
 | Secret | `HCP_TERRAFORM_TOKEN` | Token authorized for the environment's HCP state |
 
+The workflow also passes `DATABRICKS_CLIENT_ID` as
+`TF_VAR_provisioner_principal_id`; no separate GitHub variable is needed.
 Use separate schemas/source volumes (and preferably workspaces/service
 principals) for each environment. The workflow requires all settings rather than
 silently using the sample's `main.ai_agent` defaults. Provision the catalog,

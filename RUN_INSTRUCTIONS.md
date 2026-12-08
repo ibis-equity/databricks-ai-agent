@@ -68,9 +68,10 @@ Otherwise, use Terraform. Install Terraform 1.9+ (below 2.0) and the Databricks 
 Create an HCP Terraform workspace named `databricks-ai-agent-test` under your
 organization, with execution mode **Local**.
 
-You need existing provisioning, pipeline, and agent service principals. Pipeline
-and agent application IDs must differ. The provisioning identity needs permission
-to create the resources, manage grants, and assign the pipeline run-as identity.
+You need existing provisioning, pipeline, and agent service principals. All
+three application IDs must differ. The provisioning identity needs permission
+to create the resources, manage grants, retain `CAN_MANAGE` on the managed
+workspace directory, pipeline, and job, and assign the pipeline run-as identity.
 See `PROJECT_GUIDE.md`, sections 4 and 7, for the complete permissions.
 
 Configure provisioning credentials in this terminal:
@@ -85,6 +86,7 @@ $env:DATABRICKS_CLIENT_SECRET = "<provisioning-oauth-secret>"
 $env:TF_VAR_catalog = "main"
 $env:TF_VAR_pipeline_principal_id = "<pipeline-application-uuid>"
 $env:TF_VAR_agent_principal_id = "<agent-application-uuid>"
+$env:TF_VAR_provisioner_principal_id = $env:DATABRICKS_CLIENT_ID
 ```
 
 Preview the test deployment:
