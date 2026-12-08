@@ -1,4 +1,4 @@
- name: Databricks checks and deployment
+name: Databricks checks and deployment
 
 on:
   push:
