@@ -1,0 +1,415 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A study guide to the FastAPI application, authentication, lifecycle, routes, and error handling.">
+  <title>API Module Study Guide</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #172033;
+      --muted: #526078;
+      --paper: #ffffff;
+      --canvas: #f3f6fb;
+      --line: #d9e1ee;
+      --accent: #1457a6;
+      --accent-soft: #e8f1ff;
+      --code: #f1f4f8;
+      --warning: #754d00;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--canvas);
+      color: var(--ink);
+      font: 16px/1.65 system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+
+    a { color: var(--accent); }
+
+    .page {
+      width: min(1050px, calc(100% - 32px));
+      margin: 32px auto;
+      padding: clamp(24px, 5vw, 56px);
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      box-shadow: 0 12px 36px rgb(23 32 51 / 7%);
+    }
+
+    header {
+      padding-bottom: 24px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .eyebrow {
+      color: var(--accent);
+      font-size: .82rem;
+      font-weight: 750;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+
+    h1, h2, h3 { line-height: 1.25; }
+    h1 { margin: 8px 0 12px; font-size: clamp(2rem, 5vw, 3rem); }
+    h2 { margin-top: 2.2em; padding-bottom: .35em; border-bottom: 1px solid var(--line); }
+    h3 { margin-top: 1.5em; }
+    p, li { max-width: 82ch; }
+
+    .lede { color: var(--muted); font-size: 1.12rem; }
+
+    .callout {
+      margin: 24px 0;
+      padding: 16px 20px;
+      border-left: 4px solid var(--accent);
+      border-radius: 8px;
+      background: var(--accent-soft);
+    }
+
+    .callout strong { color: var(--accent); }
+    .warning { border-left-color: var(--warning); background: #fff7e6; }
+
+    nav {
+      margin: 28px 0;
+      padding: 20px 24px;
+      background: #f8faff;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+    }
+
+    nav h2 { margin: 0 0 8px; padding: 0; border: 0; font-size: 1.1rem; }
+    nav ol { columns: 2; column-gap: 40px; margin-bottom: 0; }
+    nav li { break-inside: avoid; padding: 2px 0; }
+
+    code, kbd {
+      padding: .12em .35em;
+      border-radius: 5px;
+      background: var(--code);
+      font: .92em ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+
+    pre {
+      overflow-x: auto;
+      padding: 18px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #f8faff;
+      line-height: 1.5;
+    }
+
+    pre code { padding: 0; background: transparent; }
+
+    table {
+      width: 100%;
+      margin: 18px 0;
+      border-collapse: collapse;
+    }
+
+    th, td {
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th { background: #f1f5fb; }
+    .tag {
+      display: inline-block;
+      margin: 2px 4px 2px 0;
+      padding: 2px 8px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--muted);
+      font-size: .82rem;
+    }
+
+    details {
+      margin: 12px 0;
+      padding: 12px 16px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+    }
+
+    summary { cursor: pointer; font-weight: 700; }
+    footer { margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); }
+
+    @media (max-width: 650px) {
+      .page { width: 100%; margin: 0; padding: 22px 18px; border: 0; border-radius: 0; }
+      nav ol { columns: 1; }
+      table { display: block; overflow-x: auto; }
+    }
+
+    @media print {
+      body { background: #fff; }
+      .page { width: 100%; margin: 0; padding: 0; border: 0; box-shadow: none; }
+      nav a { color: inherit; text-decoration: none; }
+      details > *:not(summary) { display: block; }
+    }
+  </style>
+</head>
+<body>
+<main class="page">
+  <header>
+    <div class="eyebrow">Python module study guide</div>
+    <h1>The API Module</h1>
+    <p class="lede">
+      How <code>src/databricks_agent/api.py</code> creates the FastAPI
+      application, protects HTTP routes, manages shared resources, and exposes
+      chat, data, health, readiness, and optional pipeline operations.
+    </p>
+    <p>
+      <a href="../../src/databricks_agent/api.py">Open the source module</a>
+      <span class="tag">FastAPI</span>
+      <span class="tag">ASGI</span>
+      <span class="tag">HTTP security</span>
+    </p>
+  </header>
+
+  <aside class="callout">
+    <strong>Core idea:</strong> the API is the HTTP boundary around the agent
+    and governed data tools. It authenticates callers, limits expensive work,
+    translates errors, and manages the lifetimes of shared clients.
+  </aside>
+
+  <nav aria-label="Contents">
+    <h2>On this page</h2>
+    <ol>
+      <li><a href="#overview">Request lifecycle</a></li>
+      <li><a href="#auth">Authentication middleware</a></li>
+      <li><a href="#lifespan">Startup and shutdown</a></li>
+      <li><a href="#errors">Error mapping</a></li>
+      <li><a href="#routes">HTTP routes</a></li>
+      <li><a href="#limits">Limits and boundaries</a></li>
+      <li><a href="#review">Review and self-check</a></li>
+    </ol>
+  </nav>
+
+  <section id="overview">
+    <h2>1. Request lifecycle</h2>
+    <p>
+      <code>create_app</code> builds a FastAPI application and wires together
+      configuration, a Databricks workspace client, governed data tools, an
+      MCP server, and the chat agent. Routes read shared objects from
+      <code>application.state</code>.
+    </p>
+    <pre><code>HTTP request
+    &darr;
+BearerAuth middleware
+    &darr;
+FastAPI route &rarr; validate request and enforce route-specific limits
+    &darr;
+Agent / DataTools / DatabricksClient
+    &darr;
+JSON response</code></pre>
+    <p>
+      At module import time, <code>app = create_app()</code> creates the
+      ASGI application used by Uvicorn and other ASGI servers. Settings and
+      clients are initialized when FastAPI enters its lifespan.
+    </p>
+  </section>
+
+  <section id="auth">
+    <h2>2. Authentication middleware</h2>
+    <p>
+      <code>BearerAuth</code> is ASGI middleware. For HTTP requests, it checks
+      credentials before the request reaches a route. The sole public HTTP
+      exception is <code>/health</code>; other HTTP paths, including mounted
+      services, pass through the check.
+    </p>
+    <table>
+      <thead><tr><th>Credential form</th><th>How it is checked</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><code>Authorization: Bearer ...</code></td>
+          <td>Compared with the configured bearer value using <code>secrets.compare_digest</code>.</td>
+        </tr>
+        <tr>
+          <td><code>X-API-Key: ...</code></td>
+          <td>Compared with the configured application key using <code>secrets.compare_digest</code>.</td>
+        </tr>
+      </tbody>
+    </table>
+    <ol>
+      <li>The middleware reads ASGI's byte-pair headers and retrieves the configured secret value.</li>
+      <li>It accepts a request if either supported credential form matches.</li>
+      <li>Otherwise it sends a generic JSON 401 response with <code>WWW-Authenticate: Bearer</code>, then returns without calling the application.</li>
+      <li>Authenticated HTTP traffic and non-HTTP ASGI scopes are forwarded to the wrapped app.</li>
+    </ol>
+    <aside class="callout warning">
+      The application's API key and Databricks workspace credentials serve
+      different purposes. Passing the API middleware does not itself grant
+      Databricks access; the workspace client uses its own configured identity.
+    </aside>
+  </section>
+
+  <section id="lifespan">
+    <h2>3. Startup and shutdown</h2>
+    <p>
+      The asynchronous lifespan context manager creates and shares resources
+      once for the application process, then releases the workspace client's
+      network resources during shutdown.
+    </p>
+    <ol class="flow">
+      <li>Use injected <code>Settings</code> and client objects when provided; otherwise load settings and construct a <code>DatabricksClient</code>.</li>
+      <li>Create <code>DataTools</code>, the MCP server, and the <code>Agent</code> using shared configuration and client resources.</li>
+      <li>Store settings, tools, agent, and an <code>asyncio.Semaphore(8)</code> on application state.</li>
+      <li>Find the named placeholder <code>/mcp</code> mount and replace its app with the MCP Streamable HTTP app.</li>
+      <li>Run the MCP session manager while FastAPI serves requests.</li>
+      <li>In a <code>finally</code> block, close the shared workspace client even if startup or serving exits with an error.</li>
+    </ol>
+    <p>
+      Optional injection through <code>create_app(settings, client)</code>
+      makes the application easier to test and allows controlled deployments
+      to reuse preconfigured objects.
+    </p>
+  </section>
+
+  <section id="errors">
+    <h2>4. Error mapping</h2>
+    <p>
+      The API logs diagnostic details for operators but returns generic
+      responses so internal upstream information is not sent to callers.
+    </p>
+    <table>
+      <thead><tr><th>Error category</th><th>Server behavior</th><th>HTTP result</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><code>DatabricksError</code> or <code>AgentError</code></td>
+          <td>Logs the route and internal error, then returns a generic upstream-service response.</td>
+          <td>502 Bad Gateway</td>
+        </tr>
+        <tr>
+          <td><code>TimeoutError</code></td>
+          <td>Logs the path and returns a generic timeout response.</td>
+          <td>504 Gateway Timeout</td>
+        </tr>
+        <tr>
+          <td>Invalid route input or disallowed operation</td>
+          <td>Route-specific handlers translate validation, permission, and allowlist failures.</td>
+          <td>400 or 403, depending on the route</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>
+      Authentication failures have their own generic 401 response. The health
+      route is intentionally shallow, while readiness tests one specific
+      upstream capability.
+    </p>
+  </section>
+
+  <section id="routes">
+    <h2>5. HTTP routes</h2>
+    <table>
+      <thead>
+        <tr><th>Method and path</th><th>Auth</th><th>Behavior</th><th>Important detail</th></tr>
+      </thead>
+      <tbody>
+        <tr>
+          <td><code>GET /health</code></td>
+          <td>Public</td>
+          <td>Returns <code>{"status": "ok"}</code>.</td>
+          <td>Shows the process responds; it does not prove workspace access.</td>
+        </tr>
+        <tr>
+          <td><code>GET /ready</code></td>
+          <td>Required</td>
+          <td>Calls the configured warehouse metadata endpoint.</td>
+          <td>Reports readiness only after that request succeeds; it does not test model inference or table queries.</td>
+        </tr>
+        <tr>
+          <td><code>POST /chat</code></td>
+          <td>Required</td>
+          <td>Validates a <code>ChatRequest</code> and runs the agent.</td>
+          <td>Five-minute timeout and a maximum of eight concurrent chat operations per process.</td>
+        </tr>
+        <tr>
+          <td><code>GET /tables</code></td>
+          <td>Required</td>
+          <td>Lists tables allowed by the configured tool allowlist.</td>
+          <td>It is not a live catalog-wide enumeration.</td>
+        </tr>
+        <tr>
+          <td><code>GET /tables/{table}/preview?limit=10</code></td>
+          <td>Required</td>
+          <td>Returns a bounded preview through <code>DataTools</code>.</td>
+          <td>The limit defaults to 10 and must be from 1 through 100; disallowed table/input values become 403.</td>
+        </tr>
+        <tr>
+          <td><code>GET /pipelines/{pipeline_id}</code></td>
+          <td>Required</td>
+          <td>Reads status for an allowlisted pipeline.</td>
+          <td>An unapproved pipeline ID becomes 403.</td>
+        </tr>
+        <tr>
+          <td><code>POST /pipelines/{pipeline_id}/runs</code></td>
+          <td>Required</td>
+          <td>Requests an explicitly permitted pipeline run.</td>
+          <td>Returns 202 when accepted; requires <code>{"confirm": true}</code>; missing confirmation is 400 and disabled/disallowed runs are 403.</td>
+        </tr>
+      </tbody>
+    </table>
+    <h3>Pipeline run request</h3>
+    <p>
+      <code>PipelineRunRequest.confirm</code> defaults to <code>false</code>.
+      A caller must explicitly opt in before the route can delegate a run
+      request. This route is separate from the agent's MCP tools.
+    </p>
+  </section>
+
+  <section id="limits">
+    <h2>6. Limits and security boundaries</h2>
+    <ul>
+      <li><strong>Authentication:</strong> all HTTP routes except <code>/health</code> require the application key.</li>
+      <li><strong>Concurrency:</strong> the process-local semaphore allows at most eight chat operations at once.</li>
+      <li><strong>Timeout:</strong> a chat operation is capped at 300 seconds.</li>
+      <li><strong>Preview size:</strong> table previews accept only limits from 1 to 100 rows.</li>
+      <li><strong>Data scope:</strong> table and pipeline operations delegate to allowlisted <code>DataTools</code>.</li>
+      <li><strong>Pipeline execution:</strong> runs require explicit confirmation and are exposed as a separate HTTP endpoint, not as an agent/MCP tool.</li>
+      <li><strong>Upstream errors:</strong> details are logged server-side and generic messages are returned to clients.</li>
+    </ul>
+    <aside class="callout">
+      The semaphore is process-local. Running multiple application workers
+      gives each worker its own limit of eight; it is not a global distributed
+      concurrency cap.
+    </aside>
+  </section>
+
+  <section id="review">
+    <h2>7. Review and self-check</h2>
+    <details>
+      <summary>Does <code>/health</code> prove Databricks is reachable?</summary>
+      <p>No. It only confirms that the API process can return a response. Use authenticated <code>/ready</code> to test the configured warehouse metadata request.</p>
+    </details>
+    <details>
+      <summary>Does <code>/tables</code> enumerate every table in the workspace?</summary>
+      <p>No. It returns the configured allowlist through <code>DataTools</code>, not an unrestricted catalog listing.</p>
+    </details>
+    <details>
+      <summary>What happens if a caller asks to run a pipeline without confirmation?</summary>
+      <p>The request body defaults to <code>confirm: false</code>, so the route returns 400 until the caller explicitly sends <code>{"confirm": true}</code>.</p>
+    </details>
+    <details>
+      <summary>Why are the API key and Databricks identity separate?</summary>
+      <p>The API key authorizes a caller to use this application. The Databricks client's configured identity authorizes the application itself to access workspace resources.</p>
+    </details>
+
+    <h3>Key takeaways</h3>
+    <ul>
+      <li><code>BearerAuth</code> protects every HTTP route except <code>/health</code>.</li>
+      <li>The lifespan owns shared resource setup and cleanup.</li>
+      <li>Health, readiness, and application functionality are different checks.</li>
+      <li>Data access is routed through governed tools; pipeline execution requires a separate explicit confirmation.</li>
+    </ul>
+  </section>
+
+  <footer>
+    Study source: <a href="api.md">the line-by-line API module explanation</a>.
+    See also the <a href="agent.html">Agent module study guide</a>. Consult
+    <code>src/databricks_agent/api.py</code> when implementation details change.
+  </footer>
+</main>
+</body>
+</html>

@@ -8,14 +8,14 @@ the source file from top to bottom and explains the role of each statement in co
 | Module | Responsibility |
 |---|---|
 | [`__init__.py`](__init__.md) | Package identity |
-| [`agent.py`](agent.md) | Chat request models and tool-calling loop |
-| [`api.py`](api.md) | FastAPI application, authentication, and HTTP routes |
-| [`config.py`](config.md) | Environment-backed settings and validation |
-| [`databricks.py`](databricks.md) | Authenticated workspace, model, and SQL requests |
-| [`mcp_server.py`](mcp_server.md) | Standalone stdio MCP server entry point |
-| [`serving_model.py`](serving_model.md) | MLflow ResponsesAgent adapter |
-| [`tools.py`](tools.md) | Governed data operations and MCP tool registration |
-| [`pipelines/sales.py`](sales_pipeline.md) | Auto Loader ingestion, quality expectations, deduplication, and sales aggregates |
+| [`agent.py`](agent.md) ([study guide](agent.html)) | Chat request models and tool-calling loop |
+| [`api.py`](api.md) ([study guide](api.html)) | FastAPI application, authentication, and HTTP routes |
+| [`config.py`](config.md) ([study guide](config.html)) | Environment-backed settings and validation |
+| [`databricks.py`](databricks.md) ([study guide](databricks.html)) | Authenticated workspace, model, and SQL requests |
+| [`mcp_server.py`](mcp_server.md) ([study guide](mcp_server.html)) | Standalone stdio MCP server entry point |
+| [`serving_model.py`](serving_model.md) ([study guide](serving_model.html)) | MLflow ResponsesAgent adapter |
+| [`tools.py`](tools.md) ([study guide](tools.html)) | Governed data operations and MCP tool registration |
+| [`pipelines/sales.py`](sales_pipeline.md) ([study guide](sales_pipeline.html)) | Auto Loader ingestion, quality expectations, deduplication, and sales aggregates |
 
 ## How to read the annotations
 

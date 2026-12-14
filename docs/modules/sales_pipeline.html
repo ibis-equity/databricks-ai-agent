@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A study guide to the Databricks sales ingestion, validation, quarantine, deduplication, and aggregation pipeline.">
+  <title>Sales Pipeline Study Guide</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #172033;
+      --muted: #526078;
+      --paper: #ffffff;
+      --canvas: #f3f6fb;
+      --line: #d9e1ee;
+      --accent: #1457a6;
+      --accent-soft: #e8f1ff;
+      --code: #f1f4f8;
+      --warning: #754d00;
+      --success: #17613a;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--canvas);
+      color: var(--ink);
+      font: 16px/1.65 system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+
+    a { color: var(--accent); }
+
+    .page {
+      width: min(1050px, calc(100% - 32px));
+      margin: 32px auto;
+      padding: clamp(24px, 5vw, 56px);
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      box-shadow: 0 12px 36px rgb(23 32 51 / 7%);
+    }
+
+    header {
+      padding-bottom: 24px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .eyebrow {
+      color: var(--accent);
+      font-size: .82rem;
+      font-weight: 750;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+
+    h1, h2, h3 { line-height: 1.25; }
+    h1 { margin: 8px 0 12px; font-size: clamp(2rem, 5vw, 3rem); }
+    h2 { margin-top: 2.2em; padding-bottom: .35em; border-bottom: 1px solid var(--line); }
+    h3 { margin-top: 1.5em; }
+    p, li { max-width: 82ch; }
+
+    .lede { color: var(--muted); font-size: 1.12rem; }
+
+    .callout {
+      margin: 24px 0;
+      padding: 16px 20px;
+      border-left: 4px solid var(--accent);
+      border-radius: 8px;
+      background: var(--accent-soft);
+    }
+
+    .callout strong { color: var(--accent); }
+    .warning { border-left-color: var(--warning); background: #fff7e6; }
+
+    nav {
+      margin: 28px 0;
+      padding: 20px 24px;
+      background: #f8faff;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+    }
+
+    nav h2 { margin: 0 0 8px; padding: 0; border: 0; font-size: 1.1rem; }
+    nav ol { columns: 2; column-gap: 40px; margin-bottom: 0; }
+    nav li { break-inside: avoid; padding: 2px 0; }
+
+    code, kbd {
+      padding: .12em .35em;
+      border-radius: 5px;
+      background: var(--code);
+      font: .92em ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+
+    pre {
+      overflow-x: auto;
+      padding: 18px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #f8faff;
+      line-height: 1.5;
+    }
+
+    pre code { padding: 0; background: transparent; }
+
+    table {
+      width: 100%;
+      margin: 18px 0;
+      border-collapse: collapse;
+    }
+
+    th, td {
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th { background: #f1f5fb; }
+    .tag {
+      display: inline-block;
+      margin: 2px 4px 2px 0;
+      padding: 2px 8px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--muted);
+      font-size: .82rem;
+    }
+
+    details {
+      margin: 12px 0;
+      padding: 12px 16px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+    }
+
+    summary { cursor: pointer; font-weight: 700; }
+    footer { margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); }
+
+    @media (max-width: 650px) {
+      .page { width: 100%; margin: 0; padding: 22px 18px; border: 0; border-radius: 0; }
+      nav ol { columns: 1; }
+      table { display: block; overflow-x: auto; }
+    }
+
+    @media print {
+      body { background: #fff; }
+      .page { width: 100%; margin: 0; padding: 0; border: 0; box-shadow: none; }
+      nav a { color: inherit; text-decoration: none; }
+      details > *:not(summary) { display: block; }
+    }
+  </style>
+</head>
+<body>
+<main class="page">
+  <header>
+    <div class="eyebrow">Databricks pipeline study guide</div>
+    <h1>The Sales Pipeline</h1>
+    <p class="lede">
+      How <code>pipelines/sales.py</code> ingests JSON sales records, normalizes
+      and validates them, separates invalid rows, rejects conflicting order
+      versions, and produces daily regional aggregates.
+    </p>
+    <p>
+      <a href="../../pipelines/sales.py">Open the source pipeline</a>
+      <span class="tag">Lakeflow</span>
+      <span class="tag">Auto Loader</span>
+      <span class="tag">Spark</span>
+    </p>
+  </header>
+
+  <aside class="callout">
+    <strong>Core idea:</strong> the pipeline runs on Databricks. Bronze preserves
+    raw input and provenance, quarantine retains invalid records for review,
+    silver contains valid order-grain data, and gold aggregates silver by date
+    and region.
+  </aside>
+
+  <nav aria-label="Contents">
+    <h2>On this page</h2>
+    <ol>
+      <li><a href="#flow">Pipeline flow</a></li>
+      <li><a href="#schema">Input schema and normalization</a></li>
+      <li><a href="#bronze">Bronze ingestion</a></li>
+      <li><a href="#quality">Quality rules and quarantine</a></li>
+      <li><a href="#silver">Silver deduplication</a></li>
+      <li><a href="#gold">Gold aggregation</a></li>
+      <li><a href="#review">Review and self-check</a></li>
+    </ol>
+  </nav>
+
+  <section id="flow">
+    <h2>1. Pipeline flow</h2>
+    <pre><code>JSON files at sales.source_path
+            &darr;
+sales_bronze: streaming Auto Loader + provenance
+       &boxur;----------------------&boxul;
+        &darr;                     &darr;
+sales_quarantine         sales_silver
+invalid cleaned rows     validated order rows
+                                &darr;
+                         sales_gold
+                  daily revenue and order count
+                    grouped by date and region</code></pre>
+    <p>
+      The stages have different jobs: bronze records ingestion, quarantine
+      makes invalid data inspectable, silver is the validated fact source, and
+      gold provides a compact daily regional summary.
+    </p>
+  </section>
+
+  <section id="schema">
+    <h2>2. Input schema and normalization</h2>
+    <p>
+      <code>SOURCE_SCHEMA</code> describes the incoming JSON fields before
+      cleaning. IDs, date, and region arrive as strings; quantity is an
+      integer; unit price is a decimal with two fractional digits.
+    </p>
+    <table>
+      <thead><tr><th>Field</th><th>Input / transformation</th><th>Why it matters</th></tr></thead>
+      <tbody>
+        <tr><td><code>order_id</code></td><td>Trim surrounding whitespace.</td><td>Provides the order key used for duplicate-version checks.</td></tr>
+        <tr><td><code>order_date</code></td><td>Parse with <code>try_cast</code>, then convert to a date.</td><td>Malformed dates become null and fail the validity rule instead of crashing the cast.</td></tr>
+        <tr><td><code>customer_id</code></td><td>Trim surrounding whitespace.</td><td>Normalizes customer identifiers before validation.</td></tr>
+        <tr><td><code>region</code></td><td>Trim whitespace and convert to uppercase.</td><td>Normalizes values such as <code>east</code> to <code>EAST</code>.</td></tr>
+        <tr><td><code>quantity</code></td><td>Retain the typed integer.</td><td>Must be present and greater than zero.</td></tr>
+        <tr><td><code>unit_price</code></td><td>Retain the decimal value.</td><td>Must be present and nonnegative.</td></tr>
+        <tr><td><code>revenue</code></td><td>Calculate quantity multiplied by unit price; cast to decimal(28,2).</td><td>Creates the revenue field consumed by silver and gold.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="bronze">
+    <h2>3. Bronze ingestion</h2>
+    <p>
+      The <code>sales_bronze</code> streaming table uses Spark Auto Loader's
+      <code>cloudFiles</code> source to read JSON continuously from the
+      <code>sales.source_path</code> pipeline configuration.
+    </p>
+    <ul>
+      <li>The explicit schema controls how expected fields are parsed.</li>
+      <li><code>schemaEvolutionMode = rescue</code> captures unexpected fields as rescued data rather than failing the stream for every schema change.</li>
+      <li><code>_source_file</code> records the input file path for traceability.</li>
+      <li><code>_ingested_at</code> records the processing timestamp.</li>
+    </ul>
+    <p>
+      Bronze is append-only raw input with ingestion provenance; it is not the
+      final reporting table.
+    </p>
+  </section>
+
+  <section id="quality">
+    <h2>4. Quality rules and quarantine</h2>
+    <p>
+      <code>SALE_EXPECTATIONS</code> names individual Spark SQL conditions.
+      <code>VALID_SALE</code> combines them with <code>AND</code>, so a row is
+      valid only when every condition passes.
+    </p>
+    <table>
+      <thead><tr><th>Expectation</th><th>Pass condition</th><th>Silver behavior</th></tr></thead>
+      <tbody>
+        <tr><td>Order ID</td><td>Not null or empty.</td><td>Drop the invalid row and record the expectation metric.</td></tr>
+        <tr><td>Order date</td><td>Successfully parsed and not null.</td><td>Drop the invalid row and record the expectation metric.</td></tr>
+        <tr><td>Customer ID</td><td>Not null or empty.</td><td>Drop the invalid row and record the expectation metric.</td></tr>
+        <tr><td>Region</td><td>Not null or empty after normalization.</td><td>Drop the invalid row and record the expectation metric.</td></tr>
+        <tr><td>Quantity</td><td>Not null and greater than zero.</td><td>Drop the invalid row and record the expectation metric.</td></tr>
+        <tr><td>Unit price</td><td>Not null and greater than or equal to zero.</td><td>Drop the invalid row and record the expectation metric.</td></tr>
+        <tr><td>Revenue</td><td>Computed value is not null.</td><td>Drop the invalid row and record the expectation metric.</td></tr>
+      </tbody>
+    </table>
+    <p>
+      <code>sales_quarantine</code> cleans bronze rows and keeps those that fail
+      at least one combined expectation. A null validity expression is treated
+      as false, so it is quarantined as invalid.
+    </p>
+    <aside class="callout">
+      Quarantine preserves invalid records for investigation; silver applies
+      the individual <code>expect_or_drop</code> rules so invalid records do
+      not flow into reporting.
+    </aside>
+  </section>
+
+  <section id="silver">
+    <h2>5. Silver validation and deduplication</h2>
+    <p>
+      <code>sales_silver</code> reads bronze, applies the same cleaning logic,
+      drops exact duplicate rows, and counts remaining versions within each
+      <code>order_id</code> window.
+    </p>
+    <ul>
+      <li>Exact duplicates collapse before the version count.</li>
+      <li>One remaining version for an order has <code>_order_versions = 1</code>.</li>
+      <li>Different records that reuse an order ID produce a count above one.</li>
+      <li><code>expect_or_fail("unique_order", "_order_versions = 1")</code> fails the pipeline update rather than silently choosing or double-counting a conflicting version.</li>
+    </ul>
+    <aside class="callout warning">
+      The pipeline does not arbitrarily select one conflicting order version.
+      Conflicts must be resolved at the source before silver can succeed.
+    </aside>
+  </section>
+
+  <section id="gold">
+    <h2>6. Gold daily regional aggregates</h2>
+    <p>
+      <code>sales_gold</code> reads validated silver records and groups by
+      <code>order_date</code> and normalized <code>region</code>. For each
+      date-region group, it calculates:
+    </p>
+    <ul>
+      <li><code>order_count</code>: number of validated order rows.</li>
+      <li><code>revenue</code>: sum of validated order revenue.</li>
+    </ul>
+    <p>
+      This gold view is intended for daily regional summaries. It is not a
+      replacement for silver when a report needs order-level customer or
+      quantity details.
+    </p>
+  </section>
+
+  <section id="review">
+    <h2>7. Review and self-check</h2>
+    <details>
+      <summary>Where does the pipeline read its input files?</summary>
+      <p>From the <code>sales.source_path</code> Spark configuration value, using Auto Loader's JSON source.</p>
+    </details>
+    <details>
+      <summary>What is the difference between quarantine and silver?</summary>
+      <p>Quarantine retains cleaned rows that fail any rule for investigation; silver drops invalid rows and records expectation metrics.</p>
+    </details>
+    <details>
+      <summary>Does the pipeline silently pick one row when an order ID has conflicting records?</summary>
+      <p>No. Exact duplicate rows are collapsed, but conflicting versions fail the pipeline through the unique-order expectation.</p>
+    </details>
+    <details>
+      <summary>What is the grain of <code>sales_gold</code>?</summary>
+      <p>One row per order date and region, with order count and summed revenue.</p>
+    </details>
+
+    <h3>Key takeaways</h3>
+    <ul>
+      <li>The pipeline runs in Databricks, not in the API process.</li>
+      <li>Bronze preserves raw ingestion context; silver is the validated order-grain source.</li>
+      <li>Quality expectations both remove invalid records and expose named metrics.</li>
+      <li>Gold summarizes validated silver data at daily regional grain.</li>
+    </ul>
+  </section>
+
+  <footer>
+    Study source: <a href="sales_pipeline.md">the line-by-line pipeline explanation</a>.
+    See also the <a href="databricks.html">Databricks client</a>,
+    <a href="config.html">Config</a>, and <a href="api.html">API</a> study guides.
+    Consult <code>pipelines/sales.py</code> when implementation details change.
+  </footer>
+</main>
+</body>
+</html>

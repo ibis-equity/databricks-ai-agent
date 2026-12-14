@@ -1,0 +1,391 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A study guide to governed Databricks data tools, allowlists, parameterized SQL, and MCP tool registration.">
+  <title>Data Tools Study Guide</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #172033;
+      --muted: #526078;
+      --paper: #ffffff;
+      --canvas: #f3f6fb;
+      --line: #d9e1ee;
+      --accent: #1457a6;
+      --accent-soft: #e8f1ff;
+      --code: #f1f4f8;
+      --warning: #754d00;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--canvas);
+      color: var(--ink);
+      font: 16px/1.65 system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+
+    a { color: var(--accent); }
+
+    .page {
+      width: min(1050px, calc(100% - 32px));
+      margin: 32px auto;
+      padding: clamp(24px, 5vw, 56px);
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      box-shadow: 0 12px 36px rgb(23 32 51 / 7%);
+    }
+
+    header {
+      padding-bottom: 24px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .eyebrow {
+      color: var(--accent);
+      font-size: .82rem;
+      font-weight: 750;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+
+    h1, h2, h3 { line-height: 1.25; }
+    h1 { margin: 8px 0 12px; font-size: clamp(2rem, 5vw, 3rem); }
+    h2 { margin-top: 2.2em; padding-bottom: .35em; border-bottom: 1px solid var(--line); }
+    h3 { margin-top: 1.5em; }
+    p, li { max-width: 82ch; }
+
+    .lede { color: var(--muted); font-size: 1.12rem; }
+
+    .callout {
+      margin: 24px 0;
+      padding: 16px 20px;
+      border-left: 4px solid var(--accent);
+      border-radius: 8px;
+      background: var(--accent-soft);
+    }
+
+    .callout strong { color: var(--accent); }
+    .warning { border-left-color: var(--warning); background: #fff7e6; }
+
+    nav {
+      margin: 28px 0;
+      padding: 20px 24px;
+      background: #f8faff;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+    }
+
+    nav h2 { margin: 0 0 8px; padding: 0; border: 0; font-size: 1.1rem; }
+    nav ol { columns: 2; column-gap: 40px; margin-bottom: 0; }
+    nav li { break-inside: avoid; padding: 2px 0; }
+
+    code, kbd {
+      padding: .12em .35em;
+      border-radius: 5px;
+      background: var(--code);
+      font: .92em ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+
+    pre {
+      overflow-x: auto;
+      padding: 18px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #f8faff;
+      line-height: 1.5;
+    }
+
+    pre code { padding: 0; background: transparent; }
+
+    table {
+      width: 100%;
+      margin: 18px 0;
+      border-collapse: collapse;
+    }
+
+    th, td {
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th { background: #f1f5fb; }
+    .tag {
+      display: inline-block;
+      margin: 2px 4px 2px 0;
+      padding: 2px 8px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--muted);
+      font-size: .82rem;
+    }
+
+    details {
+      margin: 12px 0;
+      padding: 12px 16px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+    }
+
+    summary { cursor: pointer; font-weight: 700; }
+    footer { margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); }
+
+    @media (max-width: 650px) {
+      .page { width: 100%; margin: 0; padding: 22px 18px; border: 0; border-radius: 0; }
+      nav ol { columns: 1; }
+      table { display: block; overflow-x: auto; }
+    }
+
+    @media print {
+      body { background: #fff; }
+      .page { width: 100%; margin: 0; padding: 0; border: 0; box-shadow: none; }
+      nav a { color: inherit; text-decoration: none; }
+      details > *:not(summary) { display: block; }
+    }
+  </style>
+</head>
+<body>
+<main class="page">
+  <header>
+    <div class="eyebrow">Python module study guide</div>
+    <h1>Governed Data Tools</h1>
+    <p class="lede">
+      How <code>src/databricks_agent/tools.py</code> enforces table and
+      pipeline allowlists, builds bounded parameterized queries, and registers
+      selected read operations as MCP tools.
+    </p>
+    <p>
+      <a href="../../src/databricks_agent/tools.py">Open the source module</a>
+      <span class="tag">DataTools</span>
+      <span class="tag">Allowlisting</span>
+      <span class="tag">MCP</span>
+    </p>
+  </header>
+
+  <aside class="callout">
+    <strong>Core idea:</strong> <code>DataTools</code> is the policy layer
+    between model-selected operations and the Databricks client. It checks
+    allowed names before making requests and uses bound parameters for values.
+  </aside>
+
+  <nav aria-label="Contents">
+    <h2>On this page</h2>
+    <ol>
+      <li><a href="#overview">Tool architecture</a></li>
+      <li><a href="#tables">Table access</a></li>
+      <li><a href="#summary">Sales summary</a></li>
+      <li><a href="#permissions">Configured permissions</a></li>
+      <li><a href="#pipelines">Pipeline access</a></li>
+      <li><a href="#mcp">MCP registration</a></li>
+      <li><a href="#boundaries">Security boundaries</a></li>
+      <li><a href="#review">Review and self-check</a></li>
+    </ol>
+  </nav>
+
+  <section id="overview">
+    <h2>1. Tool architecture</h2>
+    <p>
+      <code>DataTools</code> receives validated <code>Settings</code> and a
+      shared <code>DatabricksClient</code>. Each handler validates its inputs
+      and delegates HTTP or SQL work to that client.
+    </p>
+    <pre><code>Model / API caller
+       &darr; chooses an advertised operation
+FastMCP registered handler
+       &darr;
+DataTools validation + allowlist
+       &darr;
+DatabricksClient
+       &darr;
+Databricks REST / SQL endpoint</code></pre>
+    <p>
+      MCP tools are registered explicitly. A method existing on
+      <code>DataTools</code> does not automatically make it available to the
+      model.
+    </p>
+  </section>
+
+  <section id="tables">
+    <h2>2. Table access</h2>
+    <h3>Validate and quote identifiers</h3>
+    <p>
+      <code>table(name)</code> first requires exact membership in
+      <code>settings.allowed_tables</code>. It then calls
+      <code>qualified_table</code>, which validates the three-part
+      catalog.schema.table name and quotes each component for SQL.
+    </p>
+    <h3>Table operations</h3>
+    <table>
+      <thead><tr><th>Operation</th><th>Behavior</th><th>Boundaries</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><code>list_tables</code></td>
+          <td>Returns the configured table allowlist.</td>
+          <td>This reports configuration; it does not check live table existence.</td>
+        </tr>
+        <tr>
+          <td><code>describe_table(table)</code></td>
+          <td>Runs <code>DESCRIBE TABLE</code> against the quoted table.</td>
+          <td>Only allowlisted and valid identifiers reach SQL.</td>
+        </tr>
+        <tr>
+          <td><code>preview_table(table, limit=10)</code></td>
+          <td>Runs a bounded <code>SELECT * ... LIMIT</code>.</td>
+          <td>Limit must be 1-100 and is bound as a typed integer parameter.</td>
+        </tr>
+      </tbody>
+    </table>
+    <aside class="callout">
+      The table name is an SQL identifier, so it is validated and quoted before
+      interpolation. The limit is a value, so it is sent as a bound parameter.
+    </aside>
+  </section>
+
+  <section id="summary">
+    <h2>3. Sales summary</h2>
+    <p>
+      <code>sales_summary(start_date, end_date)</code> provides an inclusive
+      date-range summary from the configured <code>sales_gold</code> table.
+    </p>
+    <ol>
+      <li>Reject the request if <code>start_date</code> is later than <code>end_date</code>.</li>
+      <li>Build the configured catalog/schema path to <code>sales_gold</code> and pass it through the same allowlist and identifier checks.</li>
+      <li>Bind both date values as ISO strings with SQL type <code>DATE</code>.</li>
+      <li>Return <code>order_date</code>, <code>region</code>, <code>order_count</code>, and <code>revenue</code> ordered by date and region.</li>
+    </ol>
+    <p>
+      Using named parameters for the date range keeps caller-provided values
+      separate from SQL text.
+    </p>
+  </section>
+
+  <section id="permissions">
+    <h2>4. Configured permissions</h2>
+    <p>
+      <code>show_permissions()</code> returns grants for the configured Unity
+      Catalog catalog and schema. It accepts no object-name arguments, so MCP
+      callers cannot use it to inspect arbitrary scopes.
+    </p>
+    <p>
+      The handler runs <code>SHOW GRANTS ON CATALOG</code> and
+      <code>SHOW GRANTS ON SCHEMA</code> using the validated
+      <code>catalog</code> and <code>schema_name</code> settings. The Databricks
+      identity must have permission to inspect those grants.
+    </p>
+  </section>
+
+  <section id="pipelines">
+    <h2>5. Pipeline access</h2>
+    <h3>Read-only status</h3>
+    <p>
+      <code>pipeline_status</code> requires an exact match in
+      <code>allowed_pipeline_ids</code>, percent-encodes the ID before placing
+      it in the REST path, and returns a limited response containing the ID,
+      state, and latest update metadata.
+    </p>
+    <h3>Separate mutation operation</h3>
+    <p>
+      <code>start_pipeline</code> checks the same pipeline allowlist and then
+      checks <code>enable_pipeline_runs</code>. If enabled, it posts an update
+      request with <code>full_refresh: false</code>, requesting an incremental
+      run.
+    </p>
+    <aside class="callout warning">
+      <code>start_pipeline</code> is not registered as an MCP tool. It is
+      available only to the separate API operation, which requires explicit
+      confirmation and is disabled by default.
+    </aside>
+  </section>
+
+  <section id="mcp">
+    <h2>6. MCP registration</h2>
+    <p>
+      <code>create_mcp</code> builds a FastMCP server named
+      <code>Databricks Lakehouse</code>. It enables stateless HTTP, JSON
+      responses, and a Streamable HTTP path of <code>/</code>.
+    </p>
+    <p>It registers six handlers:</p>
+    <ol>
+      <li><code>list_tables</code></li>
+      <li><code>describe_table</code></li>
+      <li><code>preview_table</code></li>
+      <li><code>sales_summary</code></li>
+      <li><code>show_permissions</code></li>
+      <li><code>pipeline_status</code></li>
+    </ol>
+    <p>
+      Each is annotated with <code>readOnlyHint: true</code>,
+      <code>destructiveHint: false</code>, and
+      <code>openWorldHint: false</code>. These are protocol hints describing
+      intended behavior; the actual operation list and code checks determine
+      what handlers are available and what they can access.
+    </p>
+  </section>
+
+  <section id="boundaries">
+    <h2>7. Security boundaries</h2>
+    <table>
+      <thead><tr><th>Control</th><th>What it protects</th></tr></thead>
+      <tbody>
+        <tr><td>Exact table allowlist</td><td>Prevents operations on unapproved tables.</td></tr>
+        <tr><td>Qualified identifier validation and quoting</td><td>Restricts names to the supported catalog.schema.table grammar.</td></tr>
+        <tr><td>Bound SQL parameters</td><td>Keeps date and limit values out of the SQL text.</td></tr>
+        <tr><td>Configured grant scope</td><td>Restricts permission inspection to the configured catalog and schema.</td></tr>
+        <tr><td>Pipeline ID allowlist and URL encoding</td><td>Restricts status/run operations to approved pipeline identifiers and safe path components.</td></tr>
+        <tr><td>Run feature flag and separate API confirmation</td><td>Keeps pipeline mutation opt-in and outside the model's MCP tool catalog.</td></tr>
+        <tr><td>Databricks identity permissions</td><td>Provide the final workspace-side access boundary.</td></tr>
+      </tbody>
+    </table>
+    <aside class="callout">
+      The MCP catalog exposes only six read operations. Pipeline mutation is
+      implemented separately but omitted from that catalog.
+    </aside>
+  </section>
+
+  <section id="review">
+    <h2>8. Review and self-check</h2>
+    <details>
+      <summary>Does <code>list_tables</code> prove every returned table exists?</summary>
+      <p>No. It returns configured allowlist data and does not query the live catalog.</p>
+    </details>
+    <details>
+      <summary>Why is the preview limit parameterized?</summary>
+      <p>The table identifier is validated as an identifier, while the row limit is a value and is bound as a typed integer.</p>
+    </details>
+    <details>
+      <summary>Can the model invoke <code>start_pipeline</code>?</summary>
+      <p>No. The method is intentionally omitted from the MCP registration list; the API exposes it separately with a feature flag and explicit confirmation.</p>
+    </details>
+    <details>
+      <summary>Can <code>show_permissions</code> inspect any catalog or schema?</summary>
+      <p>No. It accepts no object names and only reports grants for the configured catalog and schema.</p>
+    </details>
+    <details>
+      <summary>What still determines actual Databricks access?</summary>
+      <p>The Databricks identity's workspace permissions, in addition to this application's table and pipeline allowlists.</p>
+    </details>
+
+    <h3>Key takeaways</h3>
+    <ul>
+      <li><code>DataTools</code> is where configured table and pipeline allowlists are enforced.</li>
+      <li>Identifiers are validated and quoted; values are parameterized.</li>
+      <li>The MCP server explicitly registers only the intended read operations.</li>
+      <li>Pipeline mutation remains a separate, opt-in API capability.</li>
+    </ul>
+  </section>
+
+  <footer>
+    Study source: <a href="tools.md">the line-by-line tools module explanation</a>.
+    See also the <a href="agent.html">Agent</a>, <a href="api.html">API</a>,
+    and <a href="databricks.html">Databricks client</a> study guides. Consult
+    <code>src/databricks_agent/tools.py</code> when implementation details change.
+  </footer>
+</main>
+</body>
+</html>

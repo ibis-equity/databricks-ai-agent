@@ -221,7 +221,7 @@ databrick_ai_agent\
 | `.env.example` | Credential-free application configuration template |
 | `config.py` | Typed settings, URL/identifier validation, allowlists, execution limits |
 | `databricks.py` | SDK authentication plus async REST requests, SQL polling/cancellation, chat invocation |
-| `tools.py` | Governed data operations and registration of the five MCP tools |
+| `tools.py` | Governed data operations and registration of the six MCP tools |
 | `agent.py` | Request/response types, system prompt, MCP client, model/tool execution loop |
 | `api.py` | App lifespan, HTTP authentication, REST routes, error responses, MCP mount |
 | `mcp_server.py` | Standalone stdio MCP entry point |
@@ -890,10 +890,13 @@ standard protocol. It is not another LLM and does not reason about a question.
 | `describe_table` | `table` | `DESCRIBE TABLE` on an allowlisted identifier |
 | `preview_table` | `table`, optional `limit=10` | Bounded `SELECT *` preview with parameterized limit |
 | `sales_summary` | `start_date`, `end_date` | Gold rows for inclusive ISO date range, ordered date/region |
+| `show_permissions` | None | Grants on the configured catalog and schema |
 | `pipeline_status` | `pipeline_id` | Workspace pipeline metadata read for an approved ID |
 
 The `sales_summary` tool resolves gold from `CATALOG` and `SCHEMA_NAME`; that
 fully qualified name must also be present in `ALLOWED_TABLES`.
+The `show_permissions` tool is similarly limited to the configured catalog and
+schema; the Databricks identity must be permitted to inspect their grants.
 
 Tool annotations declare read-only/non-destructive behavior. The hard boundary
 is the handler implementation and underlying Databricks permissions, not the hint.

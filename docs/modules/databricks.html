@@ -1,0 +1,361 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A study guide to authenticated Databricks HTTP requests, model calls, SQL execution, polling, cancellation, and result validation.">
+  <title>Databricks Client Study Guide</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #172033;
+      --muted: #526078;
+      --paper: #ffffff;
+      --canvas: #f3f6fb;
+      --line: #d9e1ee;
+      --accent: #1457a6;
+      --accent-soft: #e8f1ff;
+      --code: #f1f4f8;
+      --warning: #754d00;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--canvas);
+      color: var(--ink);
+      font: 16px/1.65 system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+
+    a { color: var(--accent); }
+
+    .page {
+      width: min(1050px, calc(100% - 32px));
+      margin: 32px auto;
+      padding: clamp(24px, 5vw, 56px);
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      box-shadow: 0 12px 36px rgb(23 32 51 / 7%);
+    }
+
+    header {
+      padding-bottom: 24px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .eyebrow {
+      color: var(--accent);
+      font-size: .82rem;
+      font-weight: 750;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+
+    h1, h2, h3 { line-height: 1.25; }
+    h1 { margin: 8px 0 12px; font-size: clamp(2rem, 5vw, 3rem); }
+    h2 { margin-top: 2.2em; padding-bottom: .35em; border-bottom: 1px solid var(--line); }
+    h3 { margin-top: 1.5em; }
+    p, li { max-width: 82ch; }
+
+    .lede { color: var(--muted); font-size: 1.12rem; }
+
+    .callout {
+      margin: 24px 0;
+      padding: 16px 20px;
+      border-left: 4px solid var(--accent);
+      border-radius: 8px;
+      background: var(--accent-soft);
+    }
+
+    .callout strong { color: var(--accent); }
+    .warning { border-left-color: var(--warning); background: #fff7e6; }
+
+    nav {
+      margin: 28px 0;
+      padding: 20px 24px;
+      background: #f8faff;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+    }
+
+    nav h2 { margin: 0 0 8px; padding: 0; border: 0; font-size: 1.1rem; }
+    nav ol { columns: 2; column-gap: 40px; margin-bottom: 0; }
+    nav li { break-inside: avoid; padding: 2px 0; }
+
+    code, kbd {
+      padding: .12em .35em;
+      border-radius: 5px;
+      background: var(--code);
+      font: .92em ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+
+    pre {
+      overflow-x: auto;
+      padding: 18px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #f8faff;
+      line-height: 1.5;
+    }
+
+    pre code { padding: 0; background: transparent; }
+
+    table {
+      width: 100%;
+      margin: 18px 0;
+      border-collapse: collapse;
+    }
+
+    th, td {
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th { background: #f1f5fb; }
+
+    details {
+      margin: 12px 0;
+      padding: 12px 16px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+    }
+
+    summary { cursor: pointer; font-weight: 700; }
+    footer { margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); }
+
+    @media (max-width: 650px) {
+      .page { width: 100%; margin: 0; padding: 22px 18px; border: 0; border-radius: 0; }
+      nav ol { columns: 1; }
+      table { display: block; overflow-x: auto; }
+    }
+
+    @media print {
+      body { background: #fff; }
+      .page { width: 100%; margin: 0; padding: 0; border: 0; box-shadow: none; }
+      nav a { color: inherit; text-decoration: none; }
+      details > *:not(summary) { display: block; }
+    }
+  </style>
+</head>
+<body>
+<main class="page">
+  <header>
+    <div class="eyebrow">Python module study guide</div>
+    <h1>The Databricks Client</h1>
+    <p class="lede">
+      How <code>src/databricks_agent/databricks.py</code> authenticates
+      workspace requests, calls the configured model endpoint, executes SQL
+      statements, polls their state, and validates returned data.
+    </p>
+    <p>
+      <a href="../../src/databricks_agent/databricks.py">Open the source module</a>
+      <span class="tag">HTTPX</span>
+      <span class="tag">Databricks SDK</span>
+      <span class="tag">SQL Statements API</span>
+    </p>
+  </header>
+
+  <aside class="callout">
+    <strong>Core idea:</strong> <code>DatabricksClient</code> centralizes
+    workspace transport and response-shape validation. It does not decide which
+    tables callers may query; that policy belongs to the governed tool layer.
+  </aside>
+
+  <nav aria-label="Contents">
+    <h2>On this page</h2>
+    <ol>
+      <li><a href="#overview">Client responsibilities</a></li>
+      <li><a href="#http">HTTP client and generic requests</a></li>
+      <li><a href="#chat">Model chat requests</a></li>
+      <li><a href="#sql">SQL submission and polling</a></li>
+      <li><a href="#results">SQL result validation</a></li>
+      <li><a href="#failures">Failure handling</a></li>
+      <li><a href="#review">Review and self-check</a></li>
+    </ol>
+  </nav>
+
+  <section id="overview">
+    <h2>1. Client responsibilities</h2>
+    <p>
+      <code>DatabricksClient</code> holds validated <code>Settings</code>,
+      a Databricks SDK <code>Config</code> for supported authentication, and a
+      reusable asynchronous <code>httpx.AsyncClient</code>.
+    </p>
+    <ul>
+      <li>The SDK configuration targets the configured workspace and uses the optional PAT when one is configured.</li>
+      <li>Without a PAT, the SDK can use its supported unified authentication mechanisms.</li>
+      <li>An optional HTTPX transport can be injected, which is useful for tests.</li>
+      <li>Redirect following is disabled so authenticated requests are not silently redirected elsewhere.</li>
+      <li><code>close</code> asynchronously closes the HTTP client and its connections.</li>
+    </ul>
+  </section>
+
+  <section id="http">
+    <h2>2. HTTP client and generic requests</h2>
+    <p>
+      Every workspace call goes through <code>request</code>, which obtains
+      current SDK authentication headers, sends the HTTP request, and enforces
+      a JSON-object response contract.
+    </p>
+    <ol class="flow">
+      <li>Run the synchronous SDK <code>authenticate</code> method in a worker thread with <code>asyncio.to_thread</code>.</li>
+      <li>Send the method, relative path, auth headers, and optional JSON body through the shared HTTPX client.</li>
+      <li>Convert non-success HTTP statuses into HTTPX errors with <code>raise_for_status</code>.</li>
+      <li>Parse JSON and require the top-level value to be a dictionary.</li>
+      <li>Wrap HTTP, JSON-decoding, and response-shape failures in <code>DatabricksError</code>.</li>
+    </ol>
+    <aside class="callout">
+      The original exception is retained as the cause for internal debugging,
+      while the typed <code>DatabricksError</code> gives callers a normalized
+      failure type.
+    </aside>
+  </section>
+
+  <section id="chat">
+    <h2>3. Model chat requests</h2>
+    <p>
+      <code>chat</code> uses the generic request method to call the configured
+      Unity Gateway chat-completions endpoint:
+    </p>
+    <pre><code>POST /ai-gateway/mlflow/v1/chat/completions</code></pre>
+    <table>
+      <thead><tr><th>Payload setting</th><th>Meaning</th></tr></thead>
+      <tbody>
+        <tr><td><code>model</code></td><td>Configured model serving endpoint name.</td></tr>
+        <tr><td><code>messages</code></td><td>System prompt, conversation history, user message, and prior tool exchanges.</td></tr>
+        <tr><td><code>tools</code></td><td>Function definitions supplied by the agent from the MCP tool catalog.</td></tr>
+        <tr><td><code>tool_choice: auto</code></td><td>Lets the model decide whether to answer or request a tool.</td></tr>
+        <tr><td><code>max_tokens: 2048</code></td><td>Caps generated tokens for each model call.</td></tr>
+        <tr><td><code>temperature: 0.1</code></td><td>Requests lower sampling variability; it does not guarantee correctness or determinism.</td></tr>
+      </tbody>
+    </table>
+    <p>
+      The client extracts the first choice's message and requires it to be a
+      dictionary with the assistant role. Missing choices, missing fields, or
+      an unexpected role become <code>DatabricksError</code>.
+    </p>
+  </section>
+
+  <section id="sql">
+    <h2>4. SQL submission and polling</h2>
+    <h3>Submit a statement</h3>
+    <p>
+      <code>sql</code> posts to the SQL Statement Execution API. The payload
+      includes the configured warehouse, the statement, bound parameters, an
+      initial wait period, result format, and configured row/byte bounds.
+    </p>
+    <table>
+      <thead><tr><th>Request option</th><th>Effect</th></tr></thead>
+      <tbody>
+        <tr><td><code>parameters</code></td><td>Uses bound values instead of interpolating caller-provided values into SQL.</td></tr>
+        <tr><td><code>wait_timeout: 10s</code></td><td>Waits up to ten seconds during initial submission.</td></tr>
+        <tr><td><code>on_wait_timeout: CONTINUE</code></td><td>Allows the statement to continue asynchronously.</td></tr>
+        <tr><td><code>disposition: INLINE</code>, <code>format: JSON_ARRAY</code></td><td>Requests inline JSON-array results where supported.</td></tr>
+        <tr><td><code>row_limit</code></td><td>Uses the configured maximum SQL result rows.</td></tr>
+        <tr><td><code>byte_limit: 100000</code></td><td>Caps the response bytes requested from the endpoint.</td></tr>
+      </tbody>
+    </table>
+
+    <h3>Poll until a terminal state</h3>
+    <ol class="flow">
+      <li>Require the submission response to contain a string <code>statement_id</code>.</li>
+      <li>URL-encode the ID before including it as one component of the polling path.</li>
+      <li>Compute an overall deadline with <code>time.monotonic</code>, which is not affected by wall-clock changes.</li>
+      <li>While state is <code>PENDING</code> or <code>RUNNING</code>, sleep for at most 0.5 seconds and never beyond the remaining time.</li>
+      <li>Bound each poll request by the remaining overall deadline.</li>
+      <li>Require the final state to be <code>SUCCEEDED</code>.</li>
+    </ol>
+    <h3>Cancel unfinished work</h3>
+    <p>
+      If polling times out, is cancelled by the caller, or fails with
+      <code>DatabricksError</code>, the client requests statement cancellation.
+      The cancellation request is shielded so caller cancellation does not
+      immediately interrupt cleanup. If cancellation itself fails, the module
+      logs that failure and re-raises the original error.
+    </p>
+  </section>
+
+  <section id="results">
+    <h2>5. SQL result validation</h2>
+    <p>
+      After success, the client validates both manifest metadata and result
+      rows before returning a normalized dictionary.
+    </p>
+    <ul>
+      <li>The manifest, schema, and columns must exist; every column must have a string <code>name</code>.</li>
+      <li>Rows must be a list of lists, with each row length exactly equal to the column count.</li>
+      <li>If the manifest reports zero rows and omits <code>data_array</code>, the client normalizes the result to an empty list.</li>
+      <li>Unexpected keys, types, or shapes are converted to <code>DatabricksError</code>.</li>
+    </ul>
+    <p>The normalized result contains:</p>
+    <ul>
+      <li><code>columns</code>: names in result order.</li>
+      <li><code>rows</code>: validated row arrays.</li>
+      <li><code>truncated</code>: true when the manifest says results were truncated or more chunks remain.</li>
+      <li><code>statement_id</code>: the server-generated ID for diagnostic correlation.</li>
+    </ul>
+  </section>
+
+  <section id="failures">
+    <h2>6. Failure handling and boundaries</h2>
+    <table>
+      <thead><tr><th>Failure</th><th>Behavior</th></tr></thead>
+      <tbody>
+        <tr><td>HTTP status or JSON decode failure</td><td>Wrapped in <code>DatabricksError</code>.</td></tr>
+        <tr><td>Top-level response is not a JSON object</td><td>Rejected as a response-contract failure.</td></tr>
+        <tr><td>Model response has an invalid shape or role</td><td>Wrapped in <code>DatabricksError</code>.</td></tr>
+        <tr><td>SQL submission lacks a string statement ID</td><td>Fails before polling.</td></tr>
+        <tr><td>SQL deadline expires</td><td>Raises <code>TimeoutError</code> and attempts to cancel the statement.</td></tr>
+        <tr><td>SQL ends in a state other than <code>SUCCEEDED</code></td><td>Raises <code>DatabricksError</code>.</td></tr>
+        <tr><td>SQL response columns or rows have the wrong shape</td><td>Raises a normalized <code>DatabricksError</code>.</td></tr>
+      </tbody>
+    </table>
+    <aside class="callout warning">
+      This module handles transport and response validation, not table
+      authorization. SQL construction and table allowlists belong to
+      <code>tools.py</code>; the Databricks identity must also have the required
+      workspace permissions.
+    </aside>
+  </section>
+
+  <section id="review">
+    <h2>7. Review and self-check</h2>
+    <details>
+      <summary>Why does the client use <code>time.monotonic</code> for SQL deadlines?</summary>
+      <p>It measures elapsed time without being affected by system clock adjustments, so the overall polling deadline remains reliable.</p>
+    </details>
+    <details>
+      <summary>Why are SQL values sent as bound parameters?</summary>
+      <p>Bound parameters separate values from SQL text and avoid interpolating caller-provided values into the statement.</p>
+    </details>
+    <details>
+      <summary>When does the client try to cancel a statement?</summary>
+      <p>When polling times out, the caller cancels the operation, or polling raises a normalized Databricks error.</p>
+    </details>
+    <details>
+      <summary>Does <code>DatabricksClient</code> decide whether a table is allowed?</summary>
+      <p>No. It transports requests and validates responses. Table policy and safe SQL construction are handled by the tool layer.</p>
+    </details>
+
+    <h3>Key takeaways</h3>
+    <ul>
+      <li>Authentication and workspace requests are centralized in one reusable asynchronous client.</li>
+      <li>SQL execution is asynchronous: submit, poll to a terminal state, then validate the result shape.</li>
+      <li>Timeout and cancellation paths attempt to clean up unfinished remote work.</li>
+      <li>Transport safety is not authorization; allowlists and Databricks permissions remain separate controls.</li>
+    </ul>
+  </section>
+
+  <footer>
+    Study source: <a href="databricks.md">the line-by-line Databricks module explanation</a>.
+    See also the <a href="config.html">Config</a>, <a href="agent.html">Agent</a>,
+    and <a href="api.html">API</a> study guides. Consult
+    <code>src/databricks_agent/databricks.py</code> when implementation details change.
+  </footer>
+</main>
+</body>
+</html>

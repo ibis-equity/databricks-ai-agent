@@ -100,6 +100,13 @@ Replace the placeholder with an approved ID:
 Expected path: `pipeline_status`. This is a read-only status check. The model
 does not receive a pipeline-start tool.
 
+## Optional permissions prompt
+
+> Show grants on the configured catalog and schema.
+
+Expected path: `show_permissions`. The tool accepts no catalog or schema
+arguments, and the Databricks identity must be allowed to inspect the grants.
+
 ## Optional boundary checks
 
 11. **Ask about an unapproved table**

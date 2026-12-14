@@ -33,6 +33,26 @@ async def test_sales_dates_are_parameters(settings):
         await tools.sales_summary(date(2026, 11, 2), date(2026, 11, 1))
 
 
+async def test_show_permissions_is_limited_to_configured_catalog_and_schema(settings):
+    settings.catalog = "configured_catalog"
+    settings.schema_name = "configured_schema"
+    client = AsyncMock()
+    client.sql.side_effect = [{"rows": [["catalog grant"]]}, {"rows": [["schema grant"]]}]
+
+    result = await DataTools(settings, client).show_permissions()
+
+    assert result == {
+        "catalog": "configured_catalog",
+        "catalog_grants": {"rows": [["catalog grant"]]},
+        "schema": "configured_catalog.configured_schema",
+        "schema_grants": {"rows": [["schema grant"]]},
+    }
+    assert [call.args[0] for call in client.sql.await_args_list] == [
+        "SHOW GRANTS ON CATALOG `configured_catalog`",
+        "SHOW GRANTS ON SCHEMA `configured_catalog`.`configured_schema`",
+    ]
+
+
 async def test_mutations_disabled_and_not_mcp_tools(settings):
     client = AsyncMock()
     tools = DataTools(settings, client)
@@ -46,6 +66,7 @@ async def test_mutations_disabled_and_not_mcp_tools(settings):
         "describe_table",
         "preview_table",
         "sales_summary",
+        "show_permissions",
         "pipeline_status",
     }
 

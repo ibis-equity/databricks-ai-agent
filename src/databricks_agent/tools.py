@@ -51,6 +51,20 @@ class DataTools:
             ],
         )
 
+    async def show_permissions(self) -> dict[str, Any]:
+        catalog = f"`{self.settings.catalog}`"
+        schema = f"{catalog}.`{self.settings.schema_name}`"
+        return {
+            "catalog": self.settings.catalog,
+            "catalog_grants": await self.client.sql(
+                f"SHOW GRANTS ON CATALOG {catalog}"
+            ),
+            "schema": f"{self.settings.catalog}.{self.settings.schema_name}",
+            "schema_grants": await self.client.sql(
+                f"SHOW GRANTS ON SCHEMA {schema}"
+            ),
+        }
+
     def pipeline(self, pipeline_id: str) -> str:
         if pipeline_id not in self.settings.allowed_pipeline_ids:
             raise ValueError("Pipeline is not in the configured allowlist")
@@ -88,6 +102,10 @@ def create_mcp(tools: DataTools) -> FastMCP:
         (tools.describe_table, "Describe columns of an allowlisted Unity Catalog table."),
         (tools.preview_table, "Read a bounded preview from an allowlisted table."),
         (tools.sales_summary, "Read daily sales by region for an inclusive date range."),
+        (
+            tools.show_permissions,
+            "Show grants on the configured Unity Catalog catalog and schema only.",
+        ),
         (tools.pipeline_status, "Read status of an allowlisted Lakeflow pipeline."),
     ):
         server.add_tool(

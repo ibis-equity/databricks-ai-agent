@@ -85,6 +85,22 @@ table and pipeline allowlists are enforced before requests reach Databricks.
 - `],` — Completes the parameter list.
 - `)` — Completes the SQL call.
 
+## Configured permissions
+
+- `async def show_permissions(self) -> dict[str, Any]:` — Defines a read-only
+  operation for the configured catalog and schema; callers cannot supply
+  arbitrary object names.
+- ``catalog = f"`{self.settings.catalog}`"`` — Quotes the configured catalog
+  identifier, which has already passed settings validation.
+- ``schema = f"{catalog}.`{self.settings.schema_name}`"`` — Builds the quoted
+  schema path from the same validated catalog and configured schema name.
+- `await self.client.sql("SHOW GRANTS ON CATALOG ...")` — Retrieves grants for
+  the configured catalog.
+- `await self.client.sql("SHOW GRANTS ON SCHEMA ...")` — Retrieves grants for
+  the configured schema.
+- `return {...}` — Returns both query results with their catalog/schema names.
+  The Databricks identity must be allowed to inspect those grants.
+
 ## Pipeline access
 
 - `def pipeline(self, pipeline_id: str) -> str:` — Validates and URL-encodes
@@ -145,6 +161,8 @@ table and pipeline allowlists are enforced before requests reach Databricks.
 - `(tools.preview_table, "..."),` — Registers bounded table preview.
 - `(tools.sales_summary, "..."),` — Registers the inclusive date-range
   sales summary.
+- `(tools.show_permissions, "..."),` — Registers configured catalog/schema
+  grant inspection.
 - `(tools.pipeline_status, "..."),` — Registers read-only pipeline status.
 - `):` — Closes the registration tuple and begins its body.
 - `server.add_tool(` — Adds one handler to the MCP tool catalog.
@@ -162,6 +180,7 @@ table and pipeline allowlists are enforced before requests reach Databricks.
 
 ## What to remember
 
-All five MCP tools are reads. `start_pipeline` exists for a separately
+All six MCP tools are reads. `show_permissions` is restricted to the configured
+catalog and schema. `start_pipeline` exists for a separately
 configured, explicitly confirmed API operation but is intentionally omitted
 from the model's tool catalog.

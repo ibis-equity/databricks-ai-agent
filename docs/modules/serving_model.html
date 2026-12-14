@@ -1,0 +1,328 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A study guide to the MLflow ResponsesAgent adapter for Databricks Model Serving.">
+  <title>Serving Model Study Guide</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #172033;
+      --muted: #526078;
+      --paper: #ffffff;
+      --canvas: #f3f6fb;
+      --line: #d9e1ee;
+      --accent: #1457a6;
+      --accent-soft: #e8f1ff;
+      --code: #f1f4f8;
+      --warning: #754d00;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--canvas);
+      color: var(--ink);
+      font: 16px/1.65 system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+
+    a { color: var(--accent); }
+
+    .page {
+      width: min(1050px, calc(100% - 32px));
+      margin: 32px auto;
+      padding: clamp(24px, 5vw, 56px);
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      box-shadow: 0 12px 36px rgb(23 32 51 / 7%);
+    }
+
+    header {
+      padding-bottom: 24px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .eyebrow {
+      color: var(--accent);
+      font-size: .82rem;
+      font-weight: 750;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+
+    h1, h2, h3 { line-height: 1.25; }
+    h1 { margin: 8px 0 12px; font-size: clamp(2rem, 5vw, 3rem); }
+    h2 { margin-top: 2.2em; padding-bottom: .35em; border-bottom: 1px solid var(--line); }
+    h3 { margin-top: 1.5em; }
+    p, li { max-width: 82ch; }
+
+    .lede { color: var(--muted); font-size: 1.12rem; }
+
+    .callout {
+      margin: 24px 0;
+      padding: 16px 20px;
+      border-left: 4px solid var(--accent);
+      border-radius: 8px;
+      background: var(--accent-soft);
+    }
+
+    .callout strong { color: var(--accent); }
+    .warning { border-left-color: var(--warning); background: #fff7e6; }
+
+    nav {
+      margin: 28px 0;
+      padding: 20px 24px;
+      background: #f8faff;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+    }
+
+    nav h2 { margin: 0 0 8px; padding: 0; border: 0; font-size: 1.1rem; }
+    nav ol { columns: 2; column-gap: 40px; margin-bottom: 0; }
+    nav li { break-inside: avoid; padding: 2px 0; }
+
+    code, kbd {
+      padding: .12em .35em;
+      border-radius: 5px;
+      background: var(--code);
+      font: .92em ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+
+    pre {
+      overflow-x: auto;
+      padding: 18px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #f8faff;
+      line-height: 1.5;
+    }
+
+    pre code { padding: 0; background: transparent; }
+
+    table {
+      width: 100%;
+      margin: 18px 0;
+      border-collapse: collapse;
+    }
+
+    th, td {
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th { background: #f1f5fb; }
+    .tag {
+      display: inline-block;
+      margin: 2px 4px 2px 0;
+      padding: 2px 8px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--muted);
+      font-size: .82rem;
+    }
+
+    details {
+      margin: 12px 0;
+      padding: 12px 16px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+    }
+
+    summary { cursor: pointer; font-weight: 700; }
+    footer { margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); }
+
+    @media (max-width: 650px) {
+      .page { width: 100%; margin: 0; padding: 22px 18px; border: 0; border-radius: 0; }
+      nav ol { columns: 1; }
+      table { display: block; overflow-x: auto; }
+    }
+
+    @media print {
+      body { background: #fff; }
+      .page { width: 100%; margin: 0; padding: 0; border: 0; box-shadow: none; }
+      nav a { color: inherit; text-decoration: none; }
+      details > *:not(summary) { display: block; }
+    }
+  </style>
+</head>
+<body>
+<main class="page">
+  <header>
+    <div class="eyebrow">Python module study guide</div>
+    <h1>The MLflow Serving Adapter</h1>
+    <p class="lede">
+      How <code>src/databricks_agent/serving_model.py</code> adapts the shared
+      agent to MLflow's <code>ResponsesAgent</code> interface for a Databricks
+      Model Serving endpoint.
+    </p>
+    <p>
+      <a href="../../src/databricks_agent/serving_model.py">Open the source module</a>
+      <span class="tag">MLflow</span>
+      <span class="tag">ResponsesAgent</span>
+      <span class="tag">Models from code</span>
+    </p>
+  </header>
+
+  <aside class="callout">
+    <strong>Core idea:</strong> this module is an adapter, not a second agent.
+    It converts MLflow response-format inputs into the project's validated
+    chat request, calls the shared <code>Agent</code>, then maps the answer
+    and tool trace back into an MLflow response.
+  </aside>
+
+  <nav aria-label="Contents">
+    <h2>On this page</h2>
+    <ol>
+      <li><a href="#overview">Adapter flow</a></li>
+      <li><a href="#input">Input conversion and validation</a></li>
+      <li><a href="#execution">Async agent execution</a></li>
+      <li><a href="#output">Serving response</a></li>
+      <li><a href="#registration">Model registration</a></li>
+      <li><a href="#review">Review and self-check</a></li>
+    </ol>
+  </nav>
+
+  <section id="overview">
+    <h2>1. Adapter flow</h2>
+    <pre><code>ResponsesAgentRequest
+        &darr;
+Validate roles and normalize text
+        &darr;
+ChatRequest(message, history)
+        &darr;
+Shared Agent.run()
+        &darr;
+ResponsesAgentResponse(answer + tool trace)</code></pre>
+    <p>
+      MLflow calls <code>predict</code> synchronously. The adapter handles the
+      response API's input structure and delegates orchestration to
+      <code>Agent</code>, which already owns MCP discovery and tool calling.
+    </p>
+  </section>
+
+  <section id="input">
+    <h2>2. Input conversion and validation</h2>
+    <ol class="flow">
+      <li>Start with an empty list of validated <code>Message</code> objects.</li>
+      <li>Convert each MLflow input item to a dictionary with null fields excluded.</li>
+      <li>Allow only <code>user</code> and <code>assistant</code> roles.</li>
+      <li>Accept plain string content or a list of supported text parts.</li>
+      <li>Join multiple text parts with newline separators.</li>
+      <li>Pass each normalized message through the <code>Message</code> Pydantic model.</li>
+      <li>Require at least one message and require the last message to be from the user.</li>
+      <li>Use the final user message as <code>ChatRequest.message</code>; earlier messages become its history.</li>
+    </ol>
+    <table>
+      <thead><tr><th>Input case</th><th>Adapter behavior</th></tr></thead>
+      <tbody>
+        <tr><td>Plain text content</td><td>Use the string as the message content.</td></tr>
+        <tr><td>List of text parts</td><td>Accept only <code>input_text</code>, <code>output_text</code>, or <code>text</code> parts, then join their text with newlines.</td></tr>
+        <tr><td>Image, audio, or unsupported content type</td><td>Raise <code>ValueError</code> rather than silently dropping content.</td></tr>
+        <tr><td>System/tool/other role</td><td>Raise <code>ValueError</code>; only user and assistant history is supported.</td></tr>
+        <tr><td>No messages or last message is assistant</td><td>Raise <code>ValueError</code>; a serving request must end with the current user input.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="execution">
+    <h2>3. Async agent execution</h2>
+    <p>
+      Since <code>ResponsesAgent.predict</code> is synchronous but the core
+      agent is asynchronous, <code>predict</code> bridges into
+      <code>asyncio.run(self._run(chat))</code>.
+    </p>
+    <ol>
+      <li><code>_run</code> loads validated <code>Settings</code>.</li>
+      <li>It creates a <code>DatabricksClient</code> and passes it with the settings to the shared <code>Agent</code>.</li>
+      <li><code>asyncio.timeout(300)</code> caps the serving request at five minutes.</li>
+      <li>A <code>finally</code> block closes the client whether execution succeeds or fails.</li>
+    </ol>
+    <aside class="callout warning">
+      The adapter is intended for MLflow's synchronous prediction interface.
+      Do not call <code>asyncio.run</code> from an already-running event loop;
+      deployment/runtime integration should follow the supported MLflow
+      models-from-code serving path.
+    </aside>
+  </section>
+
+  <section id="output">
+    <h2>4. Serving response</h2>
+    <p>
+      After the agent returns a <code>ChatResponse</code>, the adapter creates
+      an <code>ResponsesAgentResponse</code> with two parts:
+    </p>
+    <table>
+      <thead><tr><th>Response field</th><th>Value</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><code>output</code></td>
+          <td>A standard text output item containing the final answer and the stable item ID <code>answer</code>.</td>
+        </tr>
+        <tr>
+          <td><code>custom_outputs</code></td>
+          <td>The tool trace serialized with <code>model_dump</code> under the <code>tool_calls</code> key.</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>
+      The tool trace is compact metadata from the shared agent; it does not
+      replace the answer or provide a full audit log.
+    </p>
+  </section>
+
+  <section id="registration">
+    <h2>5. Model registration</h2>
+    <p>
+      <code>mlflow.models.set_model(LakehouseResponsesAgent())</code> registers
+      an adapter instance as the model object for MLflow's models-from-code
+      packaging and serving workflow.
+    </p>
+    <aside class="callout">
+      The module depends on the optional serving extra. The ordinary API and
+      agent implementation remain shared; the adapter only translates the
+      serving request/response contract.
+    </aside>
+  </section>
+
+  <section id="review">
+    <h2>6. Review and self-check</h2>
+    <details>
+      <summary>Why does the adapter reject non-text content instead of ignoring it?</summary>
+      <p>Silently discarding image, audio, or unknown content could change the user's request. The adapter accepts only supported text forms and fails explicitly otherwise.</p>
+    </details>
+    <details>
+      <summary>How are history and the current question separated?</summary>
+      <p>All input messages are validated; the final user message becomes <code>ChatRequest.message</code> and the preceding messages become <code>history</code>.</p>
+    </details>
+    <details>
+      <summary>Does this adapter implement another model/tool loop?</summary>
+      <p>No. It calls the existing <code>Agent</code> and maps its answer and trace into MLflow's response types.</p>
+    </details>
+    <details>
+      <summary>How are resources released after prediction?</summary>
+      <p>The async helper closes the Databricks client in <code>finally</code>, including on timeout or another failure.</p>
+    </details>
+
+    <h3>Key takeaways</h3>
+    <ul>
+      <li><code>predict</code> translates MLflow input to the core chat request.</li>
+      <li>Only user/assistant text messages are accepted, and the request must end with a user message.</li>
+      <li><code>_run</code> applies a five-minute timeout and guarantees client cleanup.</li>
+      <li>MLflow receives the final text plus compact tool-call metadata.</li>
+    </ul>
+  </section>
+
+  <footer>
+    Study source: <a href="serving_model.md">the line-by-line serving adapter explanation</a>.
+    See also the <a href="agent.html">Agent</a>, <a href="config.html">Config</a>,
+    and <a href="databricks.html">Databricks client</a> study guides. Consult
+    <code>src/databricks_agent/serving_model.py</code> when implementation details change.
+  </footer>
+</main>
+</body>
+</html>

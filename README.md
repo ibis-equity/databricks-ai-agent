@@ -98,8 +98,10 @@ header using your authenticated proxy/browser tooling or fetch `/openapi.json`
 with an authenticated HTTP client.
 
 MCP tools: `list_tables`, `describe_table`, `preview_table`, `sales_summary`,
-`pipeline_status`. All are read-only. `sales_summary` expects the gold table
-created by the pipeline and ISO dates. Dates are inclusive.
+`show_permissions`, `pipeline_status`. All are read-only. `sales_summary`
+expects the gold table created by the pipeline and ISO dates. Dates are inclusive.
+`show_permissions` reports grants on the configured catalog and schema; the
+Databricks identity must be allowed to inspect those grants.
 `pipeline_status` requires `ALLOWED_PIPELINE_IDS`.
 To permit API-triggered pipeline updates, configure both
 `ENABLE_PIPELINE_RUNS=true` and a nonempty pipeline allowlist. This can incur

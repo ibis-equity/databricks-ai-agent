@@ -1,0 +1,378 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="description" content="A study guide to environment-backed application settings and configuration validation.">
+  <title>Config Module Study Guide</title>
+  <style>
+    :root {
+      color-scheme: light;
+      --ink: #172033;
+      --muted: #526078;
+      --paper: #ffffff;
+      --canvas: #f3f6fb;
+      --line: #d9e1ee;
+      --accent: #1457a6;
+      --accent-soft: #e8f1ff;
+      --code: #f1f4f8;
+      --warning: #754d00;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      background: var(--canvas);
+      color: var(--ink);
+      font: 16px/1.65 system-ui, -apple-system, "Segoe UI", sans-serif;
+    }
+
+    a { color: var(--accent); }
+
+    .page {
+      width: min(1050px, calc(100% - 32px));
+      margin: 32px auto;
+      padding: clamp(24px, 5vw, 56px);
+      background: var(--paper);
+      border: 1px solid var(--line);
+      border-radius: 18px;
+      box-shadow: 0 12px 36px rgb(23 32 51 / 7%);
+    }
+
+    header {
+      padding-bottom: 24px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .eyebrow {
+      color: var(--accent);
+      font-size: .82rem;
+      font-weight: 750;
+      letter-spacing: .08em;
+      text-transform: uppercase;
+    }
+
+    h1, h2, h3 { line-height: 1.25; }
+    h1 { margin: 8px 0 12px; font-size: clamp(2rem, 5vw, 3rem); }
+    h2 { margin-top: 2.2em; padding-bottom: .35em; border-bottom: 1px solid var(--line); }
+    h3 { margin-top: 1.5em; }
+    p, li { max-width: 82ch; }
+
+    .lede { color: var(--muted); font-size: 1.12rem; }
+
+    .callout {
+      margin: 24px 0;
+      padding: 16px 20px;
+      border-left: 4px solid var(--accent);
+      border-radius: 8px;
+      background: var(--accent-soft);
+    }
+
+    .callout strong { color: var(--accent); }
+    .warning { border-left-color: var(--warning); background: #fff7e6; }
+
+    nav {
+      margin: 28px 0;
+      padding: 20px 24px;
+      background: #f8faff;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+    }
+
+    nav h2 { margin: 0 0 8px; padding: 0; border: 0; font-size: 1.1rem; }
+    nav ol { columns: 2; column-gap: 40px; margin-bottom: 0; }
+    nav li { break-inside: avoid; padding: 2px 0; }
+
+    code, kbd {
+      padding: .12em .35em;
+      border-radius: 5px;
+      background: var(--code);
+      font: .92em ui-monospace, SFMono-Regular, Consolas, monospace;
+    }
+
+    pre {
+      overflow-x: auto;
+      padding: 18px;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+      background: #f8faff;
+      line-height: 1.5;
+    }
+
+    pre code { padding: 0; background: transparent; }
+
+    table {
+      width: 100%;
+      margin: 18px 0;
+      border-collapse: collapse;
+    }
+
+    th, td {
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      text-align: left;
+      vertical-align: top;
+    }
+
+    th { background: #f1f5fb; }
+
+    .tag {
+      display: inline-block;
+      margin: 2px 4px 2px 0;
+      padding: 2px 8px;
+      border: 1px solid var(--line);
+      border-radius: 999px;
+      color: var(--muted);
+      font-size: .82rem;
+    }
+
+    details {
+      margin: 12px 0;
+      padding: 12px 16px;
+      border: 1px solid var(--line);
+      border-radius: 9px;
+    }
+
+    summary { cursor: pointer; font-weight: 700; }
+    footer { margin-top: 40px; padding-top: 18px; border-top: 1px solid var(--line); color: var(--muted); }
+
+    @media (max-width: 650px) {
+      .page { width: 100%; margin: 0; padding: 22px 18px; border: 0; border-radius: 0; }
+      nav ol { columns: 1; }
+      table { display: block; overflow-x: auto; }
+    }
+
+    @media print {
+      body { background: #fff; }
+      .page { width: 100%; margin: 0; padding: 0; border: 0; box-shadow: none; }
+      nav a { color: inherit; text-decoration: none; }
+      details > *:not(summary) { display: block; }
+    }
+  </style>
+</head>
+<body>
+<main class="page">
+  <header>
+    <div class="eyebrow">Python module study guide</div>
+    <h1>The Config Module</h1>
+    <p class="lede">
+      How <code>src/databricks_agent/config.py</code> loads environment-backed
+      settings and validates connection origins, SQL identifiers, allowlists,
+      secrets, and operational limits before the application uses them.
+    </p>
+    <p>
+      <a href="../../src/databricks_agent/config.py">Open the source module</a>
+      <span class="tag">Pydantic Settings</span>
+      <span class="tag">Validation</span>
+      <span class="tag">Configuration</span>
+    </p>
+  </header>
+
+  <aside class="callout">
+    <strong>Core idea:</strong> configuration is parsed once into a typed
+    <code>Settings</code> object. Field validators check individual values;
+    a model validator checks relationships between settings.
+  </aside>
+
+  <nav aria-label="Contents">
+    <h2>On this page</h2>
+    <ol>
+      <li><a href="#overview">Configuration flow</a></li>
+      <li><a href="#identifiers">Identifier safety</a></li>
+      <li><a href="#settings">Settings reference</a></li>
+      <li><a href="#validators">Field validators</a></li>
+      <li><a href="#cross-field">Cross-field rules</a></li>
+      <li><a href="#secrets">Secrets and trust boundaries</a></li>
+      <li><a href="#review">Review and self-check</a></li>
+    </ol>
+  </nav>
+
+  <section id="overview">
+    <h2>1. Configuration flow</h2>
+    <p>
+      <code>Settings</code> extends Pydantic's <code>BaseSettings</code>.
+      It reads values from the process environment and the configured
+      <code>.env</code> file, applies defaults, and validates the resulting
+      configuration before the application uses it.
+    </p>
+    <pre><code>Environment / .env
+       &darr;
+Pydantic parses fields and applies defaults
+       &darr;
+Field validators check individual values
+       &darr;
+Model validator checks related settings
+       &darr;
+Validated Settings object</code></pre>
+    <p>
+      This setup keeps input rules in one place. Other modules receive typed
+      settings rather than independently interpreting environment strings.
+    </p>
+  </section>
+
+  <section id="identifiers">
+    <h2>2. SQL identifier safety</h2>
+    <p>
+      <code>IDENTIFIER</code> defines a deliberately simple identifier grammar:
+      a name starts with a letter or underscore and then contains only letters,
+      digits, or underscores.
+    </p>
+    <p>
+      <code>qualified_table(value)</code> requires exactly three
+      dot-separated parts: catalog, schema, and table. It validates each part
+      and returns a backtick-quoted name such as:
+    </p>
+    <pre><code>catalog.schema.sales_silver
+    &darr;
+`catalog`.`schema`.`sales_silver`</code></pre>
+    <aside class="callout">
+      Validation happens before quoting. Because embedded backticks and SQL
+      syntax are rejected, a configured identifier cannot escape its quoted
+      component.
+    </aside>
+    <p>
+      The table allowlist is checked with the same helper. Duplicate entries
+      are removed while their first-seen order is preserved.
+    </p>
+  </section>
+
+  <section id="settings">
+    <h2>3. Settings reference</h2>
+    <table>
+      <thead><tr><th>Setting</th><th>Requirement or default</th><th>Purpose</th></tr></thead>
+      <tbody>
+        <tr><td><code>databricks_host</code></td><td>Required HTTPS workspace origin.</td><td>Base URL for workspace requests.</td></tr>
+        <tr><td><code>databricks_token</code></td><td>Optional <code>SecretStr</code>.</td><td>Optional Databricks personal access token.</td></tr>
+        <tr><td><code>sql_warehouse_id</code></td><td>Required, nonempty.</td><td>Identifies the SQL warehouse.</td></tr>
+        <tr><td><code>model_endpoint</code></td><td>Required, nonempty.</td><td>Names the model serving endpoint.</td></tr>
+        <tr><td><code>catalog</code></td><td>Defaults to <code>main</code>.</td><td>Default Unity Catalog catalog.</td></tr>
+        <tr><td><code>schema_name</code></td><td>Defaults to <code>ai_agent</code>.</td><td>Default schema.</td></tr>
+        <tr><td><code>allowed_tables</code></td><td>Required; at least one entry.</td><td>Tables the governed tools may access.</td></tr>
+        <tr><td><code>api_key</code></td><td>Required <code>SecretStr</code>; at least 32 characters.</td><td>Application-level caller authentication, separate from Databricks credentials.</td></tr>
+        <tr><td><code>mcp_server_url</code></td><td>Defaults to local HTTP on <code>127.0.0.1</code> using <code>DATABRICKS_APP_PORT</code>, or port 8000.</td><td>MCP transport endpoint.</td></tr>
+        <tr><td><code>mcp_databricks_auth</code></td><td>Defaults to <code>false</code>.</td><td>Enables additional Databricks SDK auth for MCP requests.</td></tr>
+        <tr><td><code>enable_pipeline_runs</code></td><td>Defaults to <code>false</code>.</td><td>Controls the separate pipeline mutation endpoint.</td></tr>
+        <tr><td><code>allowed_pipeline_ids</code></td><td>Defaults to a fresh empty list.</td><td>Pipeline IDs permitted for status or run operations.</td></tr>
+        <tr><td><code>request_timeout_seconds</code></td><td>Default 60; greater than 0 and at most 300.</td><td>Workspace HTTP request timeout.</td></tr>
+        <tr><td><code>sql_timeout_seconds</code></td><td>Default 120; greater than 0 and at most 600.</td><td>SQL statement polling deadline.</td></tr>
+        <tr><td><code>max_agent_steps</code></td><td>Default 8; from 1 through 20.</td><td>Maximum model response rounds.</td></tr>
+        <tr><td><code>max_tool_calls</code></td><td>Default 16; from 1 through 40.</td><td>Maximum total model-requested tool calls.</td></tr>
+        <tr><td><code>max_result_rows</code></td><td>Default 100; from 1 through 1,000.</td><td>Maximum SQL rows returned.</td></tr>
+        <tr><td><code>max_tool_result_chars</code></td><td>Default 20,000; from 1,000 through 100,000.</td><td>Maximum serialized tool output returned to the model.</td></tr>
+      </tbody>
+    </table>
+  </section>
+
+  <section id="validators">
+    <h2>4. Field validators</h2>
+    <h3>Workspace host</h3>
+    <p>
+      <code>validate_host</code> parses the URL and requires HTTPS, a hostname,
+      and no embedded username, password, path (other than an optional slash),
+      query, or fragment. It strips trailing slashes so base-URL composition
+      stays consistent.
+    </p>
+    <h3>MCP server URL</h3>
+    <p>
+      <code>validate_mcp_url</code> requires a hostname and rejects embedded
+      user information and fragments. HTTPS is required except for HTTP on
+      local loopback hosts, which supports local development.
+    </p>
+    <h3>Secret key</h3>
+    <p>
+      <code>validate_key</code> checks the unwrapped application API key has at
+      least 32 characters, then returns the <code>SecretStr</code> wrapper.
+      The separate optional Databricks token also uses <code>SecretStr</code>.
+    </p>
+    <h3>Identifiers and allowlists</h3>
+    <ul>
+      <li><code>catalog</code> and <code>schema_name</code> must each match the simple identifier pattern.</li>
+      <li>Every <code>allowed_tables</code> entry must be a valid three-part table name.</li>
+      <li>Repeated table entries are deduplicated without changing their order.</li>
+      <li>Every pipeline ID may contain only letters, digits, and hyphens.</li>
+    </ul>
+  </section>
+
+  <section id="cross-field">
+    <h2>5. Cross-field rules</h2>
+    <p>
+      <code>validate_pipeline_config</code> runs after individual fields have
+      been parsed. It checks combinations that cannot be validated one field
+      at a time.
+    </p>
+    <table>
+      <thead><tr><th>Condition</th><th>Rule</th><th>Reason</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><code>mcp_databricks_auth = true</code></td>
+          <td>The MCP URL hostname must end with <code>.databricksapps.com</code>.</td>
+          <td>This authentication mode is restricted to Databricks Apps hosts.</td>
+        </tr>
+        <tr>
+          <td><code>enable_pipeline_runs = true</code></td>
+          <td><code>allowed_pipeline_ids</code> cannot be empty.</td>
+          <td>Pipeline mutation must have an explicit allowlist.</td>
+        </tr>
+      </tbody>
+    </table>
+    <p>
+      If either rule fails, Pydantic rejects the settings object before the
+      application starts. When the checks pass, the validator returns the
+      validated <code>Settings</code> instance.
+    </p>
+  </section>
+
+  <section id="secrets">
+    <h2>6. Secrets and trust boundaries</h2>
+    <ul>
+      <li><code>api_key</code> authenticates callers to this application.</li>
+      <li><code>databricks_token</code> is an optional credential for Databricks workspace access.</li>
+      <li>Both are wrapped as <code>SecretStr</code> so normal object representations mask their values.</li>
+      <li>The API key has a minimum-length check; the Databricks token remains optional.</li>
+      <li>Settings validation does not replace Databricks permissions or route/tool allowlists.</li>
+    </ul>
+    <aside class="callout warning">
+      Keep actual credentials in protected environment configuration or an
+      approved secret manager. Do not copy secret values into source files,
+      examples, logs, or study materials.
+    </aside>
+  </section>
+
+  <section id="review">
+    <h2>7. Review and self-check</h2>
+    <details>
+      <summary>Why does <code>qualified_table</code> validate before adding backticks?</summary>
+      <p>It only permits a restricted identifier alphabet and exactly three name components, preventing embedded SQL syntax or backticks from escaping the quoted identifier.</p>
+    </details>
+    <details>
+      <summary>Can the local MCP URL use HTTP?</summary>
+      <p>Yes, but only when its hostname is a local loopback host. Nonlocal MCP URLs must use HTTPS.</p>
+    </details>
+    <details>
+      <summary>What must be configured before pipeline runs can be enabled?</summary>
+      <p>At least one valid pipeline ID must be present in <code>allowed_pipeline_ids</code>.</p>
+    </details>
+    <details>
+      <summary>Are the application API key and Databricks token interchangeable?</summary>
+      <p>No. The API key authenticates a caller to the app; the Databricks token, when configured, authenticates the app to Databricks.</p>
+    </details>
+
+    <h3>Key takeaways</h3>
+    <ul>
+      <li>Configuration is centralized in a typed Pydantic settings model.</li>
+      <li>Field validators enforce single-value rules; model validation enforces cross-setting rules.</li>
+      <li>Table and pipeline allowlists constrain what downstream tools can operate on.</li>
+      <li>Defaults set operational bounds, while secret values remain separate from ordinary settings.</li>
+    </ul>
+  </section>
+
+  <footer>
+    Study source: <a href="config.md">the line-by-line config module explanation</a>.
+    See also the <a href="agent.html">Agent</a> and <a href="api.html">API</a>
+    study guides. Consult <code>src/databricks_agent/config.py</code> when
+    implementation details change.
+  </footer>
+</main>
+</body>
+</html>
