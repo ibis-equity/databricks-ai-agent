@@ -1,9 +1,9 @@
 # Python module explanations
 
-These pages explain every nonblank source line in `src/databricks_agent`.
-Explanations are kept here so the production code remains uncluttered; they
-describe the source rather than changing it. Each page follows the source file
-from top to bottom and explains the role of each statement in context.
+These pages explain every nonblank source line in `src/databricks_agent` and
+selected pipeline files. Explanations are kept here so production code remains
+uncluttered; they describe the source rather than changing it. Each page follows
+the source file from top to bottom and explains the role of each statement in context.
 
 | Module | Responsibility |
 |---|---|
@@ -15,10 +15,11 @@ from top to bottom and explains the role of each statement in context.
 | [`mcp_server.py`](mcp_server.md) | Standalone stdio MCP server entry point |
 | [`serving_model.py`](serving_model.md) | MLflow ResponsesAgent adapter |
 | [`tools.py`](tools.md) | Governed data operations and MCP tool registration |
+| [`pipelines/sales.py`](sales_pipeline.md) | Auto Loader ingestion, quality expectations, deduplication, and sales aggregates |
 
 ## How to read the annotations
 
-Each source line is shown in inline-code formatting, followed by its explanation.
+Each nonblank source line is identified by its line number and explained.
 Blank lines are omitted because they are formatting only. Some long expressions
 span multiple source lines; each part is explained separately so the control
 flow and data passed between functions are clear.

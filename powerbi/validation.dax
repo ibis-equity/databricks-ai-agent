@@ -1,43 +1,164 @@
-// Run in Power BI Desktop DAX query view after loading the 500-entry sample.
-// Run without report filters. Expected Revenue=52520, Orders=499, Units=1492,
-// Customers=50, AOV=105.250501, UnitsPerOrder=2.989980, RevenuePerUnit=35.201072.
+// Run each EVALUATE block in Power BI Desktop's DAX query view.
+// The first query's expected totals apply only to data/sample_sales.json.
+// Other queries validate the currently loaded data and model relationships.
+
+// 1. Headline measures and data coverage.
+// For the provided sample: Revenue=52520, Orders=499, Units=1492, Customers=50.
 EVALUATE
 ROW(
+    "Sales Rows", COUNTROWS(Sales),
     "Revenue", [Revenue],
     "Orders", [Orders],
     "Units", [Units],
     "Customers", [Customers],
-    "AOV", [Average Order Value],
-    "UnitsPerOrder", [Units per Order],
-    "RevenuePerUnit", [Revenue per Unit]
+    "Average Order Value", [Average Order Value],
+    "Units per Order", [Units per Order],
+    "Revenue per Unit", [Revenue per Unit],
+    "First Order Date", [First Order Date],
+    "Last Order Date", [Last Order Date]
 )
 
-// EAST: Revenue=25385, Orders=250, Units=749, AOV=101.54, Share=0.483340, Rank=2.
-// WEST: Revenue=27135, Orders=249, Units=743, AOV=108.975904, Share=0.516660, Rank=1.
+// 2. Regional totals, share, and rank.
 EVALUATE
 SUMMARIZECOLUMNS(
     'Region'[Region],
     "Revenue", [Revenue],
     "Orders", [Orders],
     "Units", [Units],
-    "AOV", [Average Order Value],
-    "Share", [Revenue Share of Selected Regions],
-    "Rank", [Region Revenue Rank]
+    "Customers", [Customers],
+    "Average Order Value", [Average Order Value],
+    "Share of Selected Regions", [Revenue Share of Selected Regions],
+    "Revenue Rank", [Region Revenue Rank]
 )
 ORDER BY 'Region'[Region]
 
-// November 2, 2026: revenue=27960, MTD=52520, YTD=52520.
-// Missing October/2025 baseline: PreviousMonth, PreviousYear, MoM, YoY are BLANK.
+// 3. Time-intelligence measures evaluated on the latest loaded order date.
 EVALUATE
-CALCULATETABLE(
+VAR LatestOrderDate = [Last Order Date]
+RETURN
+    CALCULATETABLE(
+        ROW(
+            "Latest Order Date", LatestOrderDate,
+            "Revenue", [Revenue],
+            "Revenue MTD", [Revenue MTD],
+            "Revenue YTD", [Revenue YTD],
+            "Revenue Previous Month", [Revenue Previous Month],
+            "Revenue MoM %", [Revenue MoM %],
+            "Revenue Previous Year", [Revenue Previous Year],
+            "Revenue YoY %", [Revenue YoY %],
+            "Orders", [Orders],
+            "Orders Previous Year", [Orders Previous Year],
+            "Orders YoY %", [Orders YoY %]
+        ),
+        'Calendar'[Date] = LatestOrderDate
+    )
+
+// 4. Data-quality checks. Revenue should equal Quantity * Unit Price.
+EVALUATE
+VAR OrderCounts =
+    GROUPBY(
+        FILTER(Sales, NOT ISBLANK(Sales[Order ID])),
+        Sales[Order ID],
+        "Rows per Order", COUNTX(CURRENTGROUP(), 1)
+    )
+VAR DuplicateOrderIDs =
+    FILTER(OrderCounts, [Rows per Order] > 1)
+VAR RevenueMismatches =
+    FILTER(
+        Sales,
+        NOT ISBLANK(Sales[Revenue Amount])
+            && NOT ISBLANK(Sales[Quantity])
+            && NOT ISBLANK(Sales[Unit Price])
+            && ABS(Sales[Revenue Amount] - Sales[Quantity] * Sales[Unit Price]) > 0.01
+    )
+RETURN
     ROW(
-        "Revenue", [Revenue],
-        "MTD", [Revenue MTD],
-        "YTD", [Revenue YTD],
-        "PreviousMonth", [Revenue Previous Month],
-        "PreviousYear", [Revenue Previous Year],
-        "MoM", [Revenue MoM %],
-        "YoY", [Revenue YoY %]
-    ),
-    'Calendar'[Date] = DATE(2026, 11, 2)
+        "Blank Order IDs", COUNTBLANK(Sales[Order ID]),
+        "Blank Order Dates", COUNTBLANK(Sales[Order Date]),
+        "Blank Customer IDs", COUNTBLANK(Sales[Customer ID]),
+        "Blank Regions", COUNTBLANK(Sales[Region]),
+        "Blank Quantities", COUNTBLANK(Sales[Quantity]),
+        "Nonpositive Quantities",
+            COUNTROWS(FILTER(Sales, NOT ISBLANK(Sales[Quantity]) && Sales[Quantity] <= 0)),
+        "Negative Unit Prices",
+            COUNTROWS(FILTER(Sales, Sales[Unit Price] < 0)),
+        "Negative Revenue",
+            COUNTROWS(FILTER(Sales, Sales[Revenue Amount] < 0)),
+        "Duplicate Order IDs", COUNTROWS(DuplicateOrderIDs),
+        "Revenue/Price Mismatches", COUNTROWS(RevenueMismatches)
+    )
+
+// 5. Duplicate order IDs, if any. A clean order-grain fact returns no rows.
+EVALUATE
+VAR OrderCounts =
+    GROUPBY(
+        FILTER(Sales, NOT ISBLANK(Sales[Order ID])),
+        Sales[Order ID],
+        "Rows per Order", COUNTX(CURRENTGROUP(), 1)
+    )
+RETURN
+    FILTER(OrderCounts, [Rows per Order] > 1)
+ORDER BY [Rows per Order] DESC
+
+// 6. Calendar and Region dimension coverage and relationship checks.
+EVALUATE
+VAR FactDates =
+    DISTINCT(
+        SELECTCOLUMNS(
+            FILTER(Sales, NOT ISBLANK(Sales[Order Date])),
+            "Date", Sales[Order Date]
+        )
+    )
+VAR CalendarDates =
+    DISTINCT(SELECTCOLUMNS(Calendar, "Date", Calendar[Date]))
+VAR MissingCalendarDates =
+    EXCEPT(FactDates, CalendarDates)
+VAR FactRegions =
+    DISTINCT(
+        SELECTCOLUMNS(
+            FILTER(Sales, NOT ISBLANK(Sales[Region])),
+            "Region", Sales[Region]
+        )
+    )
+VAR DimensionRegions =
+    DISTINCT(
+        SELECTCOLUMNS(
+            FILTER('Region', NOT ISBLANK('Region'[Region])),
+            "Region", 'Region'[Region]
+        )
+    )
+VAR MissingDimensionRegions =
+    EXCEPT(FactRegions, DimensionRegions)
+RETURN
+    ROW(
+        "Calendar Rows", COUNTROWS(Calendar),
+        "Distinct Calendar Dates", DISTINCTCOUNT(Calendar[Date]),
+        "Duplicate Calendar Dates", COUNTROWS(Calendar) - DISTINCTCOUNT(Calendar[Date]),
+        "Calendar Gap Days",
+            COUNTROWS(Calendar)
+                - DATEDIFF(MIN(Calendar[Date]), MAX(Calendar[Date]), DAY) - 1,
+        "Sales Dates Missing from Calendar", COUNTROWS(MissingCalendarDates),
+        "Sales Regions Missing from Region", COUNTROWS(MissingDimensionRegions),
+        "Sales Rows without Calendar Match",
+            COUNTROWS(FILTER(Sales, ISBLANK(RELATED(Calendar[Date])))),
+        "Sales Rows without Region Match",
+            COUNTROWS(FILTER(Sales, ISBLANK(RELATED('Region'[Region]))))
+    )
+
+// 7. Monthly trend and comparison measures.
+EVALUATE
+SUMMARIZECOLUMNS(
+    Calendar[Year Month],
+    "Revenue", [Revenue],
+    "Orders", [Orders],
+    "Units", [Units],
+    "Revenue MTD", [Revenue MTD],
+    "Revenue YTD", [Revenue YTD],
+    "Revenue Previous Month", [Revenue Previous Month],
+    "Revenue MoM %", [Revenue MoM %],
+    "Revenue Previous Year", [Revenue Previous Year],
+    "Revenue YoY %", [Revenue YoY %],
+    "Orders Previous Year", [Orders Previous Year],
+    "Orders YoY %", [Orders YoY %]
 )
+ORDER BY Calendar[Year Month]

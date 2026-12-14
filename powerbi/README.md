@@ -151,8 +151,10 @@ on the executive single-month page; trend matrix comparisons are evaluated per r
 
 ## Verify the report
 
-Run `validation.dax` in Desktop **DAX query view** after importing only the provided
-sample. These queries do not inherit page slicers; add filters explicitly in DAX.
+Run each `EVALUATE` block in `validation.dax` in Desktop **DAX query view**.
+The blocks check headline and regional measures, time intelligence, invalid rows,
+duplicate order IDs, date/region dimension coverage, and monthly trends. DAX queries
+do not inherit report page slicers; add filters explicitly in the query when needed.
 
 | Context | Revenue | Orders | Units | AOV |
 | --- | --- | --- | --- | --- |
@@ -161,7 +163,9 @@ sample. These queries do not inherit page slicers; add filters explicitly in DAX
 | WEST | 27135.00 | 249 | 743 | 108.98 |
 | 2026-11-02 | 27960.00 | 249 | 744 | 112.29 |
 
-The synthetic file contains 500 entries: 499 valid orders and one invalid example.
+The first query's synthetic sample totals apply only when the provided 500-entry
+sample is loaded; the other checks evaluate the data currently in the model. The
+synthetic file contains 500 entries: 499 valid orders and one invalid example.
 Customers total is 50. EAST share is 48.33% (rank 2); WEST share is 51.67% (rank 1).
 On November 2, Revenue MTD/YTD are 52520. With no October 2026 or 2025 orders,
 MoM/YoY baseline and growth values are blank. The invalid source row must not

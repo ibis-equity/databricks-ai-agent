@@ -16,7 +16,7 @@ Invoke-RestMethod -Uri "$base/chat" -Method Post -Headers $headers `
 
 
 
-$body = @{ message = 'Show me five sample rows from the configured sales gold table' } | ConvertTo-Json
+$body = @{ message = 'First identify the available sales tables, then explain which one contains daily revenue by region' } | ConvertTo-Json
 $response = Invoke-RestMethod -Uri "$base/chat" -Method Post -Headers $headers -ContentType 'application/json' -Body $body -TimeoutSec 320
 $response.answer
 

@@ -156,9 +156,11 @@ table Sales
 		mode: import
 		source =
 				let
-					Source = Databricks.Catalogs(pServerHostname, pHttpPath, [Catalog=pCatalog, Database=pSchema]),
-					Catalog = Source{[Name=pCatalog, Kind="Database"]}[Data],
-					Schema = Catalog{[Name=pSchema, Kind="Schema"]}[Data],
+					Source = Databricks.Catalogs(pServerHostname, pHttpPath, [Catalog=null, Database=null]),
+					CatalogMatches = Table.SelectRows(Source, each [Name] = pCatalog),
+					Catalog = if Table.RowCount(CatalogMatches) = 1 then CatalogMatches{0}[Data] else error "Expected exactly one catalog matching pCatalog. Check the catalog name and permissions.",
+					SchemaMatches = Table.SelectRows(Catalog, each [Name] = pSchema),
+					Schema = if Table.RowCount(SchemaMatches) = 1 then SchemaMatches{0}[Data] else error "Expected exactly one schema matching pSchema. Check the schema name and permissions.",
 					Matches = Table.SelectRows(Schema, each [Name] = "sales_silver" and List.Contains({"Table", "View"}, [Kind])),
 					Silver = if Table.RowCount(Matches) = 1 then Matches{0}[Data] else error "Expected exactly one sales_silver table or view. Run the sales pipeline and check catalog/schema permissions.",
 					Selected = Table.SelectColumns(Silver, {"order_id", "order_date", "customer_id", "region", "quantity", "unit_price", "revenue"}),
